@@ -7,7 +7,7 @@ LDFLAGS = -X main.Version=$(VERSION) -X main.CommitSHA=$(COMMIT) -X main.BuildDa
 
 # Build the annotation parser
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/harbinger ./cmd/infer
+	go build -ldflags "$(LDFLAGS)" -o bin/harbinger ./cmd/harbinger
 
 # Run tests
 test:
@@ -19,23 +19,23 @@ clean:
 
 # Run the parser on the example project
 run:
-	go run -ldflags "$(LDFLAGS)" ./cmd/infer/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go
+	go run -ldflags "$(LDFLAGS)" ./cmd/harbinger/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go
 
 # Run with dry-run mode
 dry-run:
-	go run -ldflags "$(LDFLAGS)" ./cmd/infer/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go --dry-run
+	go run -ldflags "$(LDFLAGS)" ./cmd/harbinger/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go --dry-run
 
 # List available providers
 list-providers:
-	go run -ldflags "$(LDFLAGS)" ./cmd/infer/main.go list-providers
+	go run -ldflags "$(LDFLAGS)" ./cmd/harbinger/main.go list-providers
 
 # Show version information
 version:
-	go run -ldflags "$(LDFLAGS)" ./cmd/infer/main.go version
+	go run -ldflags "$(LDFLAGS)" ./cmd/harbinger/main.go version
 
 run-with-modules:
-	go run ./cmd/infer/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go --module-config ./examples/terraform-modules.yaml
+	go run ./cmd/harbinger/main.go generate --project ./examples/example-project --provider terraform --output ./output --languages go --module-config ./examples/terraform-modules.yaml
 
 # Generate module documentation
 module-docs:
-	go run ./cmd/infer/main.go docs modules --output ./output
+	go run ./cmd/harbinger/main.go docs modules --output ./output

@@ -32,6 +32,46 @@ func (p *TerraformProvider) Name() string {
 func (p *TerraformProvider) Initialize(config map[string]interface{}) error {
 	p.config = config
 
+	// Initialize module registry
+	p.moduleRegistry = NewModuleRegistry()
+
+	// Load from module manifest if provided
+	if manifestVal, ok := config["moduleManifest"]; ok {
+		// Try to extract modules from the manifest as a map
+		if manifestMap, ok := manifestVal.(map[string]interface{}); ok {
+			if modulesVal, ok := manifestMap["modules"].(map[string]interface{}); ok {
+				// Process the modules map
+				for resourceType, moduleVal := range modulesVal {
+					if moduleMap, ok := moduleVal.(map[string]interface{}); ok {
+						// Extract module properties
+						source, _ := moduleMap["source"].(string)
+						version, _ := moduleMap["version"].(string)
+						paramMappings, _ := moduleMap["parameter_mappings"].(map[string]string)
+						requiredParams, _ := moduleMap["required_parameters"].([]string)
+						defaultVals, _ := moduleMap["default_values"].(map[string]interface{})
+
+						// Register the module
+						p.moduleRegistry.RegisterModule(resourceType, ModuleConfig{
+							Source:             source,
+							Version:            version,
+							ParameterMappings:  paramMappings,
+							RequiredParameters: requiredParams,
+							DefaultValues:      defaultVals,
+						})
+					}
+				}
+			}
+
+			// Extract aliases
+			if aliasesVal, ok := manifestMap["aliases"].(map[string]string); ok {
+				if p.config == nil {
+					p.config = make(map[string]interface{})
+				}
+				p.config["aliases"] = aliasesVal
+			}
+		}
+	}
+
 	// Load module configuration from file if specified
 	if configPath, ok := config["config_file"].(string); ok && configPath != "" {
 		moduleConfigs, err := LoadModuleConfigFromFile(configPath)
