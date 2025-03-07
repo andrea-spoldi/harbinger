@@ -98,6 +98,8 @@ then translates those signals into concrete infrastructure configurations.`,
 		Run:   runInit,
 	}
 
+	initCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
+
 	// Add commands to root
 	rootCmd.AddCommand(generateCmd)
 	rootCmd.AddCommand(listProvidersCmd)
