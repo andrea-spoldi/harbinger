@@ -2,7 +2,7 @@ package parser
 
 import (
 	"fmt"
-	"go/parser"
+	go_parser "go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -34,14 +34,13 @@ func ParseGoFile(filePath string, verbose bool) ([]schema.Annotation, error) {
 
 	// Parse the Go file
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filePath, fileContent, parser.ParseComments)
+	file, err := go_parser.ParseFile(fset, filePath, fileContent, go_parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Go file %s: %w", filePath, err)
 	}
 
 	// Extract annotations from comments
 	var annotations []schema.Annotation
-	fmt.Printf("Debug ---> %+v\n", annotations)
 	// Process all comment groups
 	for _, commentGroup := range file.Comments {
 		// Process each comment in the group
@@ -50,14 +49,14 @@ func ParseGoFile(filePath string, verbose bool) ([]schema.Annotation, error) {
 
 			// Clean up the comment text
 			commentText := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//"))
-
 			// Check if it's an infrastructure annotation
 			if strings.HasPrefix(commentText, schema.AnnotationPrefix) {
 				// Extract the annotation content (removing the prefix)
-				annotationContent := strings.TrimSpace(strings.TrimPrefix(commentText, schema.AnnotationPrefix))
-
+				annotationContent := strings.TrimSpace(commentText)
+				fmt.Printf("Debug ---> %+v\n", annotationContent)
 				// Parse the annotation
 				matches := infraAnnotationRegex.FindStringSubmatch(annotationContent)
+				fmt.Printf("Debug ---> %+v\n", matches)
 				if len(matches) < 3 {
 					continue // Not a valid annotation format
 				}
