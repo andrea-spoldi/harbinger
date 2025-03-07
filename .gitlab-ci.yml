@@ -66,7 +66,7 @@ build:
 # Version update runs only in normal pipelines on the default branch
 update_version:
   stage: versioning
-  image: golang:${GO_VERSION}
+  image: alpine:latest
   rules:
     - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
       when: never
@@ -86,7 +86,7 @@ update_version:
 
 push_version:
   stage: versioning
-  image: golang:${GO_VERSION}
+  image: alpine:latest
   needs:
     - job: update_version
       artifacts: true
@@ -125,7 +125,7 @@ push_version:
 # Release job runs only for tag pipelines
 release:
   stage: release
-  image: golang:${GO_VERSION}
+  image: debian:12-slim
   variables:
     PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PROJECT_NAME}"
   needs:
