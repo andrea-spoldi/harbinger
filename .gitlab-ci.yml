@@ -16,33 +16,57 @@ default:
     - apt
 
 stages:
+  - test
   - build
   - versioning
   - release
 
 variables:
-  MODULE_NAME: "demo"
+  PROJECT_NAME: "harbinger"
+  GO_VERSION: "1.20"
 
-# Build job runs in normal pipelines, not in tag pipelines or version-bump pipelines
-build:
-  stage: build
-  image: nickblah/lua:5.1-luarocks
+# Test job runs in normal pipelines
+test:
+  stage: test
+  image: golang:${GO_VERSION}
   rules:
-    - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
+    - if: $RELEASE_ONLY == "true"
       when: never
     - when: on_success
   script:
-    - apt-get update && apt-get install zip -qy
-    - luarocks make --pack-binary-rock
+    - go test -v ./...
+
+# Build job runs in normal pipelines and tag pipelines
+build:
+  stage: build
+  image: golang:${GO_VERSION}
+  rules:
+    - if: $VERSION_BUMP == "true"
+      when: never
+    - when: on_success
+  script:
+    - mkdir -p dist
+    - go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME} ./cmd/harbinger
+    - strip dist/${PROJECT_NAME}
+    # Create packages for different platforms
+    - GOOS=linux GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-linux-amd64 ./cmd/harbinger
+    - GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-darwin-amd64 ./cmd/harbinger
+    - GOOS=windows GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-windows-amd64.exe ./cmd/harbinger
+    # Create archive packages
+    - cd dist
+    - tar -czf ${PROJECT_NAME}-linux-amd64.tar.gz ${PROJECT_NAME}-linux-amd64
+    - tar -czf ${PROJECT_NAME}-darwin-amd64.tar.gz ${PROJECT_NAME}-darwin-amd64
+    - zip ${PROJECT_NAME}-windows-amd64.zip ${PROJECT_NAME}-windows-amd64.exe
+    - cd ..
   artifacts:
     paths:
-      - demo*.rock
+      - dist/
     expire_in: 1 day
 
 # Version update runs only in normal pipelines on the default branch
 update_version:
   stage: versioning
-  image: alpine:latest
+  image: golang:${GO_VERSION}
   rules:
     - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
       when: never
@@ -50,7 +74,7 @@ update_version:
       when: on_success
     - when: never
   script:
-    - apk add --no-cache git bash curl jq
+    - apt-get update && apt-get install -y git bash curl jq
     - chmod +x update_version.sh
     - ./update_version.sh
   artifacts:
@@ -62,7 +86,7 @@ update_version:
 
 push_version:
   stage: versioning
-  image: alpine:latest
+  image: golang:${GO_VERSION}
   needs:
     - job: update_version
       artifacts: true
@@ -73,7 +97,7 @@ push_version:
       when: on_success
     - when: never
   script:
-    - apk add --no-cache git
+    - apt-get update && apt-get install -y git
     - cat version.env
     - source version.env
     - echo "Pushing version $NEW_VERSION"
@@ -92,7 +116,6 @@ push_version:
     - echo "Pushing tag $NEW_VERSION..."
     - git push origin "$NEW_VERSION"
     - echo "Successfully pushed version $NEW_VERSION"
-
   artifacts:
     reports:
       dotenv: version.env
@@ -102,27 +125,48 @@ push_version:
 # Release job runs only for tag pipelines
 release:
   stage: release
-  image: nickblah/lua:5.1-luarocks
+  image: golang:${GO_VERSION}
   variables:
-    PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${MODULE_NAME}"
+    PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PROJECT_NAME}"
+  needs:
+    - job: build
+      artifacts: true
   rules:
     - if: $CI_COMMIT_TAG
       when: on_success
     - when: never
   script:
-    - apt-get update && apt-get install build-essential zip -qy git curl
+    - apt-get update && apt-get install -y curl
     - curl --location --output /usr/local/bin/release-cli "https://gitlab.com/api/v4/projects/gitlab-org%2Frelease-cli/packages/generic/release-cli/latest/release-cli-linux-amd64"
     - chmod +x /usr/local/bin/release-cli
-    - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag
-    - luarocks new_version --tag $CI_COMMIT_TAG
-    - luarocks make --pack-binary-rock ${MODULE_NAME}-${VERSION}-1.rockspec
-    - 'curl --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file ${MODULE_NAME}-${VERSION}-1.all.rock "${PACKAGE_REGISTRY_URL}/${VERSION}/${MODULE_NAME}-${VERSION}-1.all.rock"'
+    - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag if present
+
+    # Upload the artifacts to the package registry
+    - |
+      for file in dist/${PROJECT_NAME}-*.tar.gz dist/${PROJECT_NAME}-*.zip; do
+        filename=$(basename $file)
+        echo "Uploading $filename to package registry..."
+        curl --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file $file "${PACKAGE_REGISTRY_URL}/${VERSION}/${filename}"
+      done
+
+    # Fetch release notes and create the release
     - |
       # Fetch the release notes from the tag
       RELEASE_DESC=$(git tag -l --format='%(contents)' $CI_COMMIT_TAG | tail -n +3)
 
+      # Prepare assets links for the release
+      ASSETS=""
+      for file in dist/${PROJECT_NAME}-*.tar.gz dist/${PROJECT_NAME}-*.zip; do
+        filename=$(basename $file)
+        if [ -n "$ASSETS" ]; then
+          ASSETS="${ASSETS},"
+        fi
+        ASSETS="${ASSETS}{\"name\":\"${filename}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${VERSION}/${filename}\"}"
+      done
+
+      # Create the release
       release-cli create \
         --name "Release ${CI_COMMIT_TAG}" \
         --tag-name "${CI_COMMIT_TAG}" \
         --description "$RELEASE_DESC" \
-        --assets-link "{\"name\":\"${MODULE_NAME} Rock Package\",\"link_type\":\"package\",\"filepath\":\"/package\",\"url\":\"${PACKAGE_REGISTRY_URL}/${VERSION}/${MODULE_NAME}-${VERSION}-1.all.rock\"}"
+        --assets-link "[${ASSETS}]"
