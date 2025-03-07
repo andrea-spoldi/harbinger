@@ -3,11 +3,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"harbinger/internal/annotation/parser"
+	"harbinger/internal/config"
 	"harbinger/internal/models"
 	"harbinger/internal/providers"
 	"harbinger/internal/providers/terraform"
@@ -32,28 +35,34 @@ func registerProviders() {
 
 func main() {
 	registerProviders()
+	// Create the root command
 	var rootCmd = &cobra.Command{
 		Use:   "harbinger",
-		Short: "Parse code and infer infrastructure components",
-		Long:  `A tool that parses code annotations and generates infrastructure manifests.`,
+		Short: "Generate infrastructure from code annotations",
+		Long:  `Harbinger transforms code annotations into infrastructure as code, allowing developers to declare infrastructure needs directly in application code.`,
 	}
 
 	// Generate command
 	var generateCmd = &cobra.Command{
 		Use:   "generate",
 		Short: "Generate infrastructure manifests",
-		Run:   runGenerate,
+		Long: `Analyze code for infrastructure annotations and generate corresponding
+infrastructure as code manifests.
+
+Harbinger reads annotations in your code that signal infrastructure requirements,
+then translates those signals into concrete infrastructure configurations.`,
+		Run: runGenerate,
 	}
 
 	// Add flags to generate command
 	generateCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
-	generateCmd.Flags().StringP("output", "o", "./manifests", "Path to the output directory")
+	generateCmd.Flags().StringP("output", "o", "./infrastructure", "Path to the output directory")
 	generateCmd.Flags().StringP("provider", "r", "terraform", "Provider (terraform, crossplane)")
 	generateCmd.Flags().StringSliceP("languages", "l", []string{"go"}, "Languages to parse (go, python)")
 	generateCmd.Flags().BoolP("dry-run", "d", false, "Perform a dry run without generating files")
 	generateCmd.Flags().StringP("environment", "e", "development", "Environment (development, staging, production)")
 	generateCmd.Flags().BoolP("verbose", "v", false, "Enable verbose output")
-	generateCmd.Flags().StringP("module-config", "m", "", "Path to module configuration file")
+	generateCmd.Flags().StringP("module-config", "m", "", "Path to custom module configuration file (defaults to <project>/.harbinger/modules.yaml)")
 
 	// List providers command
 	var listProvidersCmd = &cobra.Command{
@@ -69,24 +78,41 @@ func main() {
 		Run:   runVersion,
 	}
 
+	// Docs command
 	var docsCmd = &cobra.Command{
 		Use:   "docs",
 		Short: "Generate documentation",
 	}
 
+	// Module docs command
 	var moduleDocsCmd = &cobra.Command{
 		Use:   "modules",
 		Short: "Generate module documentation",
 		Run:   runModuleDocs,
 	}
 
-	docsCmd.AddCommand(moduleDocsCmd)
+	// Init command to generate sample config
+	var initCmd = &cobra.Command{
+		Use:   "init",
+		Short: "Initialize a project with Harbinger configuration",
+		Run:   runInit,
+	}
+
+	initCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
+
 	// Add commands to root
 	rootCmd.AddCommand(generateCmd)
 	rootCmd.AddCommand(listProvidersCmd)
 	rootCmd.AddCommand(versionCmd)
+
+	// Add docs subcommands
+	docsCmd.AddCommand(moduleDocsCmd)
 	rootCmd.AddCommand(docsCmd)
 
+	// Add init command
+	rootCmd.AddCommand(initCmd)
+
+	// Execute the root command
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -138,17 +164,66 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
+	// Get module config path with proper error handling
+	moduleConfigPath, err := cmd.Flags().GetString("module-config")
+	if err != nil {
+		fmt.Printf("Error retrieving module-config flag: %v\n", err)
+		os.Exit(1)
+	}
+
+	// If module config path is not specified, set default based on project path
+	if moduleConfigPath == "" {
+		moduleConfigPath = filepath.Join(projectPath, ".harbinger", "modules.yaml")
+		if verbose {
+			fmt.Printf("Debug: Using default module config path: %s\n", moduleConfigPath)
+		}
+	}
+
+	// Load module configuration
+	moduleManifest, err := config.LoadModuleManifest(projectPath, moduleConfigPath)
+
+	if err != nil {
+		fmt.Printf("Error loading module configuration: %v\n", err)
+		os.Exit(1)
+	}
+
 	// Verbose logging
 	if verbose {
 		fmt.Printf("Debug: Using provider: %s\n", providerName)
 		fmt.Printf("Debug: Scanning languages: %v\n", languages)
 		fmt.Printf("Debug: Output directory: %s\n", outputPath)
 		fmt.Printf("Debug: Environment: %s\n", environment)
+		fmt.Printf("Debug: Module config: %s\n", moduleConfigPath)
+		fmt.Printf("Debug: Loaded %d module configurations\n", len(moduleManifest.Modules))
+		fmt.Printf("Debug: Loaded %d aliases\n", len(moduleManifest.Aliases))
+
+		// Add detailed module configurations output
+		fmt.Println("Debug: Module configurations:")
+		for name, module := range moduleManifest.Modules {
+			fmt.Printf("  - %s:\n", name)
+			fmt.Printf("    Source: %s\n", module.Source)
+			fmt.Printf("    Version: %s\n", module.Version)
+			fmt.Printf("    Required Parameters: %v\n", module.RequiredParameters)
+			fmt.Printf("    Parameter Mappings: %v\n", module.ParameterMappings)
+			fmt.Printf("    Default Values: %v\n", module.DefaultValues)
+		}
+
+		// Add detailed aliases output
+		fmt.Println("Debug: Aliases:")
+		for alias, target := range moduleManifest.Aliases {
+			fmt.Printf("  - %s -> %s\n", alias, target)
+		}
 	}
 
-	// Parse the project
+	// Extract aliases from the module manifest
+	aliases := moduleManifest.Aliases
+
+	fmt.Printf("DEBUG %+v\n", moduleManifest.Modules)
+	fmt.Printf("DEBUG %+v\n", aliases)
+
+	// Parse the project, passing aliases for resolution
 	fmt.Printf("Parsing %s for infrastructure annotations...\n", projectPath)
-	components, err := parser.ParseProject(projectPath, languages)
+	components, err := parser.ParseProject(projectPath, languages, aliases, verbose)
 	if err != nil {
 		fmt.Printf("Error parsing project: %v\n", err)
 		os.Exit(1)
@@ -163,21 +238,14 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	moduleConfigPath, err := cmd.Flags().GetString("module-config")
-	if err != nil {
-		fmt.Printf("Error retrieving module-config flag: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Initialize the provider
+	// Initialize the provider with the module manifest
 	providerConfig := map[string]interface{}{
-		"version": Version,
-		"verbose": verbose,
+		"moduleManifest": moduleManifest,
+		"version":        Version,
+		"verbose":        verbose,
 	}
 
-	if moduleConfigPath != "" {
-		providerConfig["config_file"] = moduleConfigPath
-	}
+	fmt.Printf("DEBUG %+v\n", providerConfig)
 
 	if verbose {
 		fmt.Printf("Debug: Initializing provider with config: %v\n", providerConfig)
@@ -208,6 +276,7 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		"region":      getDefaultRegion(environment),
 		"project":     getProjectName(projectPath),
 		"version":     Version,
+		"timestamp":   time.Now().Format(time.RFC3339),
 	}
 
 	if verbose {
@@ -269,9 +338,107 @@ func runListProviders(cmd *cobra.Command, args []string) {
 
 // runVersion handles the version command
 func runVersion(cmd *cobra.Command, args []string) {
-	fmt.Printf("harbinger v%s\n", Version)
+	fmt.Printf("Harbinger v%s\n", Version)
 	fmt.Printf("Build date: %s\n", BuildDate)
 	fmt.Printf("Commit: %s\n", CommitSHA)
+}
+
+// runModuleDocs handles the module documentation command
+func runModuleDocs(cmd *cobra.Command, args []string) {
+	outputPath, err := cmd.Flags().GetString("output")
+	if err != nil {
+		// Default to current directory if not specified
+		outputPath = "./"
+	}
+
+	// First load module configuration
+	projectPath, _ := cmd.Flags().GetString("project")
+	if projectPath == "" {
+		projectPath = "./"
+	}
+
+	moduleConfigPath, _ := cmd.Flags().GetString("module-config")
+
+	// Load module configuration
+	moduleManifest, err := config.LoadModuleManifest(projectPath, moduleConfigPath)
+	if err != nil {
+		fmt.Printf("Error loading module configuration: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Generate documentation for each provider type
+	providerName := moduleManifest.Provider
+
+	// Get the provider
+	provider, err := providers.GetProvider(providerName)
+	if err != nil {
+		fmt.Printf("Error getting provider '%s': %v\n", providerName, err)
+		os.Exit(1)
+	}
+
+	// Initialize the provider with the module manifest
+	providerConfig := map[string]interface{}{
+		"moduleManifest": moduleManifest,
+	}
+
+	if err := provider.Initialize(providerConfig); err != nil {
+		fmt.Printf("Error initializing provider: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Generate documentation
+	if p, ok := provider.(providers.DocumentationGenerator); ok {
+		fmt.Printf("Generating module documentation for %s provider...\n", providerName)
+		if err := p.GenerateModuleDocs(outputPath); err != nil {
+			fmt.Printf("Error generating documentation: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Documentation generated in %s/docs\n", outputPath)
+	} else {
+		fmt.Printf("Provider '%s' does not support documentation generation\n", providerName)
+		os.Exit(1)
+	}
+}
+
+// runInit creates a sample configuration for a new project
+func runInit(cmd *cobra.Command, args []string) {
+	projectPath, _ := cmd.Flags().GetString("project")
+	if projectPath == "" {
+		projectPath = "./"
+	}
+
+	// Create .harbinger directory if it doesn't exist
+	configDir := filepath.Join(projectPath, ".harbinger")
+	if err := os.MkdirAll(configDir, 0755); err != nil {
+		fmt.Printf("Error creating config directory: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Create a sample module config file
+	configPath := filepath.Join(configDir, "modules.yaml")
+
+	// Check if file already exists
+	if _, err := os.Stat(configPath); err == nil {
+		fmt.Printf("Configuration file already exists at %s\n", configPath)
+		fmt.Println("To overwrite, remove the file first and run 'harbinger init' again.")
+		os.Exit(0)
+	}
+
+	// Use the exported function from the config package
+	defaultManifest := config.GetDefaultModuleManifest()
+
+	// Save to file
+	if err := config.SaveModuleManifestToFile(configPath, defaultManifest); err != nil {
+		fmt.Printf("Error saving module configuration: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Initialized Harbinger configuration in %s\n", configDir)
+	fmt.Printf("Default module configuration saved to %s\n", configPath)
+	fmt.Println("\nYou can now use annotations in your code like:")
+	fmt.Println("// @infra:resource s3 my-bucket")
+	fmt.Println("// @infra:param name=\"my-application-bucket\"")
+	fmt.Println("// @infra:param acl=\"private\"")
 }
 
 // getDefaultRegion returns a default region based on the environment
@@ -289,8 +456,6 @@ func getDefaultRegion(environment string) string {
 // getProjectName extracts a project name from the project path
 func getProjectName(projectPath string) string {
 	// Simple implementation - use the last directory name as project name
-	// In a real implementation, this might look for a project config file
-	// or use a more sophisticated approach
 	base := projectPath
 	if base == "./" || base == "." {
 		// If current directory, get the actual directory name
@@ -309,29 +474,4 @@ func getProjectName(projectPath string) string {
 		}
 	}
 	return "my-project" // Default fallback
-}
-func runModuleDocs(cmd *cobra.Command, args []string) {
-	outputPath, err := cmd.Flags().GetString("output")
-	if err != nil {
-		fmt.Printf("Error retrieving output flag: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Create terraform provider
-	tfProvider := terraform.NewTerraformProvider()
-
-	// Initialize provider
-	if err := tfProvider.Initialize(map[string]interface{}{}); err != nil {
-		fmt.Printf("Error initializing provider: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Generate module docs
-	fmt.Println("Generating Terraform module documentation...")
-	if err := tfProvider.GenerateModuleDocs(outputPath); err != nil {
-		fmt.Printf("Error generating module documentation: %v\n", err)
-		os.Exit(1)
-	}
-
-	fmt.Printf("Successfully generated module documentation in %s/docs\n", outputPath)
 }

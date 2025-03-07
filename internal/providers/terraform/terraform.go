@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"harbinger/internal/models"
@@ -29,8 +30,65 @@ func (p *TerraformProvider) Name() string {
 }
 
 // Initialize sets up the provider
+
 func (p *TerraformProvider) Initialize(config map[string]interface{}) error {
 	p.config = config
+
+	// Initialize module registry
+	p.moduleRegistry = NewModuleRegistry()
+
+	// Load from module manifest if provided
+	// Load from module manifest if provided
+if manifestVal, ok := config["moduleManifest"]; ok {
+    // Use reflection to examine and access the moduleManifest
+    manifestType := fmt.Sprintf("%T", manifestVal)
+    if os.Getenv("HARBINGER_DEBUG") == "true" {
+        fmt.Printf("Debug: ModuleManifest type: %s\n", manifestType)
+    }
+
+    // Try to access the Modules field using reflection
+    manifestValue := reflect.ValueOf(manifestVal)
+    if manifestValue.Kind() == reflect.Ptr {
+        manifestValue = manifestValue.Elem() // Dereference if it's a pointer
+    }
+
+    // Check if it has Modules field
+    modulesField := manifestValue.FieldByName("Modules")
+    if modulesField.IsValid() && modulesField.Kind() == reflect.Map {
+        // Iterate over the modules map
+        iter := modulesField.MapRange()
+        for iter.Next() {
+            resourceType := iter.Key().String()
+            moduleConfig := iter.Value().Interface()
+
+            // Extract fields from moduleConfig
+            moduleValue := reflect.ValueOf(moduleConfig)
+
+            source := ""
+            if sourceField := moduleValue.FieldByName("Source"); sourceField.IsValid() {
+                source = sourceField.String()
+            }
+
+            version := ""
+            if versionField := moduleValue.FieldByName("Version"); versionField.IsValid() {
+                version = versionField.String()
+            }
+
+            // Similar for other fields...
+
+            // Register the module
+            p.moduleRegistry.RegisterModule(resourceType, ModuleConfig{
+                Source:  source,
+                Version: version,
+                // Add other fields as needed
+            })
+
+            if os.Getenv("HARBINGER_DEBUG") == "true" {
+                fmt.Printf("Debug: Registered module %s with source %s\n", resourceType, source)
+            }
+        }
+    }
+}
 
 	// Load module configuration from file if specified
 	if configPath, ok := config["config_file"].(string); ok && configPath != "" {

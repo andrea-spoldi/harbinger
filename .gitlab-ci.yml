@@ -1,0 +1,128 @@
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+      variables:
+        RELEASE_ONLY: "true"
+    - if: $CI_COMMIT_MESSAGE =~ /\[version-bump\]/
+      variables:
+        VERSION_BUMP: "true"
+    - if: $CI_COMMIT_MESSAGE =~ /hotfix/i
+      variables:
+        HOTFIX: "true"
+    - when: always
+
+default:
+  tags:
+    - apt
+
+stages:
+  - build
+  - versioning
+  - release
+
+variables:
+  MODULE_NAME: "demo"
+
+# Build job runs in normal pipelines, not in tag pipelines or version-bump pipelines
+build:
+  stage: build
+  image: nickblah/lua:5.1-luarocks
+  rules:
+    - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
+      when: never
+    - when: on_success
+  script:
+    - apt-get update && apt-get install zip -qy
+    - luarocks make --pack-binary-rock
+  artifacts:
+    paths:
+      - demo*.rock
+    expire_in: 1 day
+
+# Version update runs only in normal pipelines on the default branch
+update_version:
+  stage: versioning
+  image: alpine:latest
+  rules:
+    - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: on_success
+    - when: never
+  script:
+    - apk add --no-cache git bash curl jq
+    - chmod +x update_version.sh
+    - ./update_version.sh
+  artifacts:
+    reports:
+      dotenv: version.env
+    paths:
+      - release_notes.md
+      - version.env
+
+push_version:
+  stage: versioning
+  image: alpine:latest
+  needs:
+    - job: update_version
+      artifacts: true
+  rules:
+    - if: $RELEASE_ONLY == "true" || $VERSION_BUMP == "true"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: on_success
+    - when: never
+  script:
+    - apk add --no-cache git
+    - cat version.env
+    - source version.env
+    - echo "Pushing version $NEW_VERSION"
+    - |
+      if [ -n "$GITLAB_PERSONAL_ACCESS_TOKEN" ]; then
+        echo "Using personal access token for git operations"
+        git remote set-url origin "https://oauth2:${GITLAB_PERSONAL_ACCESS_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+      else
+        echo "Using CI job token for git operations"
+        git remote set-url origin "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+      fi
+    # Push the commit
+    - echo "Pushing version bump commit..."
+    - git push origin HEAD:$CI_COMMIT_REF_NAME
+    # Push the tag
+    - echo "Pushing tag $NEW_VERSION..."
+    - git push origin "$NEW_VERSION"
+    - echo "Successfully pushed version $NEW_VERSION"
+
+  artifacts:
+    reports:
+      dotenv: version.env
+    paths:
+      - release_notes.md
+
+# Release job runs only for tag pipelines
+release:
+  stage: release
+  image: nickblah/lua:5.1-luarocks
+  variables:
+    PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${MODULE_NAME}"
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: on_success
+    - when: never
+  script:
+    - apt-get update && apt-get install build-essential zip -qy git curl
+    - curl --location --output /usr/local/bin/release-cli "https://gitlab.com/api/v4/projects/gitlab-org%2Frelease-cli/packages/generic/release-cli/latest/release-cli-linux-amd64"
+    - chmod +x /usr/local/bin/release-cli
+    - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag
+    - luarocks new_version --tag $CI_COMMIT_TAG
+    - luarocks make --pack-binary-rock ${MODULE_NAME}-${VERSION}-1.rockspec
+    - 'curl --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file ${MODULE_NAME}-${VERSION}-1.all.rock "${PACKAGE_REGISTRY_URL}/${VERSION}/${MODULE_NAME}-${VERSION}-1.all.rock"'
+    - |
+      # Fetch the release notes from the tag
+      RELEASE_DESC=$(git tag -l --format='%(contents)' $CI_COMMIT_TAG | tail -n +3)
+
+      release-cli create \
+        --name "Release ${CI_COMMIT_TAG}" \
+        --tag-name "${CI_COMMIT_TAG}" \
+        --description "$RELEASE_DESC" \
+        --assets-link "{\"name\":\"${MODULE_NAME} Rock Package\",\"link_type\":\"package\",\"filepath\":\"/package\",\"url\":\"${PACKAGE_REGISTRY_URL}/${VERSION}/${MODULE_NAME}-${VERSION}-1.all.rock\"}"

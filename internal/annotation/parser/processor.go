@@ -3,14 +3,16 @@ package parser
 import (
 	"encoding/json"
 	"fmt"
-	"harbinger/internal/annotation/schema"
-	"harbinger/internal/models"
 	"strconv"
 	"strings"
+
+	"harbinger/internal/annotation/schema"
+	"harbinger/internal/models"
 )
 
 // ProcessAnnotations converts raw annotations into structured ResourceComponents
-func ProcessAnnotations(annotations []schema.Annotation) ([]models.ResourceComponent, error) {
+// Now includes aliases map for resource type resolution
+func ProcessAnnotations(annotations []schema.Annotation, aliases map[string]string) ([]models.ResourceComponent, error) {
 	// Group annotations by resource declaration
 	resourceGroups := groupAnnotationsByResource(annotations)
 
@@ -27,7 +29,8 @@ func ProcessAnnotations(annotations []schema.Annotation) ([]models.ResourceCompo
 				resourceAnnotation = ann
 				parts := strings.Fields(ann.Value)
 				if len(parts) > 1 {
-					resourceType = parts[0]
+					// Get the resource type and resolve any aliases
+					resourceType = resolveResourceType(parts[0], aliases)
 					resourceName = parts[1]
 				} else {
 					// Default name based on type if not specified
@@ -66,7 +69,17 @@ func ProcessAnnotations(annotations []schema.Annotation) ([]models.ResourceCompo
 				comp.Parameters[paramName] = paramValue
 
 			case schema.DependsOn:
-				comp.DependsOn = append(comp.DependsOn, ann.Value)
+				// Check if dependency uses an alias and resolve it
+				depValue := ann.Value
+				parts := strings.Split(depValue, ":")
+				if len(parts) == 2 {
+					// Format: resourceType:resourceName
+					depResourceType := resolveResourceType(parts[0], aliases)
+					depResourceName := parts[1]
+					// Reconstruct with resolved resource type
+					depValue = fmt.Sprintf("%s:%s", depResourceType, depResourceName)
+				}
+				comp.DependsOn = append(comp.DependsOn, depValue)
 
 			case schema.Tag:
 				// Parse tag key-value
@@ -95,6 +108,17 @@ func ProcessAnnotations(annotations []schema.Annotation) ([]models.ResourceCompo
 	}
 
 	return components, nil
+}
+
+// resolveResourceType checks if the given resource type is an alias,
+// and if so, returns the full resource type. Otherwise, returns the original.
+func resolveResourceType(annotatedType string, aliases map[string]string) string {
+	// Check if the type is an alias
+	if fullType, isAlias := aliases[annotatedType]; isAlias {
+		return fullType
+	}
+	// If not an alias, return the original
+	return annotatedType
 }
 
 // parseParameterValue parses complex parameter values like objects and arrays

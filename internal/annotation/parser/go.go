@@ -2,7 +2,7 @@ package parser
 
 import (
 	"fmt"
-	"go/parser"
+	go_parser "go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -25,7 +25,7 @@ var (
 )
 
 // ParseGoFile parses a Go file and extracts infrastructure annotations
-func ParseGoFile(filePath string) ([]schema.Annotation, error) {
+func ParseGoFile(filePath string, verbose bool) ([]schema.Annotation, error) {
 	// Read the file content
 	fileContent, err := os.ReadFile(filePath)
 	if err != nil {
@@ -34,14 +34,13 @@ func ParseGoFile(filePath string) ([]schema.Annotation, error) {
 
 	// Parse the Go file
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filePath, fileContent, parser.ParseComments)
+	file, err := go_parser.ParseFile(fset, filePath, fileContent, go_parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse Go file %s: %w", filePath, err)
 	}
 
 	// Extract annotations from comments
 	var annotations []schema.Annotation
-
 	// Process all comment groups
 	for _, commentGroup := range file.Comments {
 		// Process each comment in the group
@@ -50,12 +49,10 @@ func ParseGoFile(filePath string) ([]schema.Annotation, error) {
 
 			// Clean up the comment text
 			commentText := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//"))
-
 			// Check if it's an infrastructure annotation
 			if strings.HasPrefix(commentText, schema.AnnotationPrefix) {
 				// Extract the annotation content (removing the prefix)
-				annotationContent := strings.TrimSpace(strings.TrimPrefix(commentText, schema.AnnotationPrefix))
-
+				annotationContent := strings.TrimSpace(commentText)
 				// Parse the annotation
 				matches := infraAnnotationRegex.FindStringSubmatch(annotationContent)
 				if len(matches) < 3 {
@@ -111,18 +108,30 @@ func FindGoFiles(rootDir string) ([]string, error) {
 }
 
 // ParseGoProject parses all Go files in a project and extracts annotations
-func ParseGoProject(projectPath string) ([]schema.Annotation, error) {
+func ParseGoProject(projectPath string, verbose bool) ([]schema.Annotation, error) {
 	// Find all Go files
 	goFiles, err := FindGoFiles(projectPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find Go files: %w", err)
 	}
 
+	if verbose {
+		fmt.Printf("Debug: Found %d Go files to parse\n", len(goFiles))
+		for i, file := range goFiles {
+			if i < 10 { // Limit the output for very large projects
+				fmt.Printf("Debug: Will parse file: %s\n", file)
+			} else if i == 10 {
+				fmt.Printf("Debug: ... and %d more files\n", len(goFiles)-10)
+				break
+			}
+		}
+	}
+
 	// Parse all files and collect annotations
 	var allAnnotations []schema.Annotation
 
 	for _, filePath := range goFiles {
-		annotations, err := ParseGoFile(filePath)
+		annotations, err := ParseGoFile(filePath, verbose)
 		if err != nil {
 			// Log the error but continue with other files
 			fmt.Printf("Warning: Error parsing %s: %v\n", filePath, err)

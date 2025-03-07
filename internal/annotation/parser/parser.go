@@ -37,7 +37,7 @@ func GetFileLanguage(filePath string) (SupportedLanguage, bool) {
 }
 
 // ParseProject parses all supported files in a project for infrastructure annotations
-func ParseProject(projectPath string, languages []string) ([]models.ResourceComponent, error) {
+func ParseProject(projectPath string, languages []string, aliases map[string]string, verbose bool) ([]models.ResourceComponent, error) {
 	fmt.Printf("Starting to parse project: %s\n", projectPath)
 	fmt.Printf("Looking for languages: %v\n", languages)
 
@@ -64,12 +64,16 @@ func ParseProject(projectPath string, languages []string) ([]models.ResourceComp
 		fmt.Printf("Added supported language: %s\n", lang)
 	}
 
+	if verbose {
+		fmt.Printf("Debug: Starting parsing with languages: %v\n", languages)
+		fmt.Printf("Debug: Using aliases: %v\n", aliases)
+	}
 	// Parse Go files if Go is in the supported languages
 	var allAnnotations []schema.Annotation
 
 	if supportedLangs[Go] {
 		fmt.Println("Parsing Go project files...")
-		goAnnotations, err := ParseGoProject(projectPath)
+		goAnnotations, err := ParseGoProject(projectPath, verbose)
 		if err != nil {
 			fmt.Printf("ERROR parsing Go files: %v\n", err)
 			return nil, fmt.Errorf("error parsing Go files: %w", err)
@@ -86,9 +90,9 @@ func ParseProject(projectPath string, languages []string) ([]models.ResourceComp
 			i+1, ann.Type, ann.Value, ann.File, ann.Line)
 	}
 
-	// Process annotations into components
+	// Process annotations into components, passing the aliases map
 	fmt.Println("Processing annotations into components...")
-	components, err := ProcessAnnotations(allAnnotations)
+	components, err := ProcessAnnotations(allAnnotations, aliases)
 	if err != nil {
 		fmt.Printf("ERROR processing annotations: %v\n", err)
 		return nil, fmt.Errorf("error processing annotations: %w", err)
@@ -102,21 +106,6 @@ func ParseProject(projectPath string, languages []string) ([]models.ResourceComp
 		fmt.Printf("  Parameters: %v\n", comp.Parameters)
 		fmt.Printf("  Dependencies: %v\n", comp.DependsOn)
 		fmt.Printf("  Source: %s:%d\n", comp.SourceFile, comp.SourceLine)
-	}
-
-	// Temporary solution: If no components found, add a sample one
-	if len(components) == 0 {
-		fmt.Println("No components found, adding a sample component for testing")
-		components = append(components, models.ResourceComponent{
-			Type: "aws.s3.Bucket",
-			Name: "example-bucket",
-			Parameters: map[string]interface{}{
-				"name": "my-example-bucket",
-				"acl":  "private",
-			},
-			SourceFile: filepath.Join(projectPath, "main.go"),
-			SourceLine: 1,
-		})
 	}
 
 	return components, nil
