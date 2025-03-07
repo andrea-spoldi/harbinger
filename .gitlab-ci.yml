@@ -42,22 +42,13 @@ build:
   rules:
     - if: $VERSION_BUMP == "true"
       when: never
+    - if: $CI_COMMIT_TAG
+      when: never
     - when: on_success
   script:
     - apk add zip binutils
     - mkdir -p dist
-    - go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME} ./cmd/harbinger
-    - strip dist/${PROJECT_NAME}
-    # Create packages for different platforms
-    - GOOS=linux GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-linux-amd64 ./cmd/harbinger
-    - GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-darwin-amd64 ./cmd/harbinger
-    - GOOS=windows GOARCH=amd64 go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME}-windows-amd64.exe ./cmd/harbinger
-    # Create archive packages
-    - cd dist
-    - tar -czf ${PROJECT_NAME}-linux-amd64.tar.gz ${PROJECT_NAME}-linux-amd64
-    - tar -czf ${PROJECT_NAME}-darwin-amd64.tar.gz ${PROJECT_NAME}-darwin-amd64
-    - zip ${PROJECT_NAME}-windows-amd64.zip ${PROJECT_NAME}-windows-amd64.exe
-    - cd ..
+    - go build -ldflags "-X main.Version=dev -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME} ./cmd/harbinger
   artifacts:
     paths:
       - dist/
@@ -78,8 +69,6 @@ update_version:
     - chmod +x update_version.sh
     - ./update_version.sh
   artifacts:
-    reports:
-      dotenv: version.env
     paths:
       - release_notes.md
       - version.env
@@ -125,25 +114,41 @@ push_version:
 # Release job runs only for tag pipelines
 release:
   stage: release
-  image: debian:12-slim
+  image: golang:1.24-alpine
   variables:
     PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PROJECT_NAME}"
-  needs:
-    - job: build
-      artifacts: true
   rules:
     - if: $CI_COMMIT_TAG
       when: on_success
     - when: never
   script:
-    - apt-get update && apt-get install -y git zip curl
+    - apk add zip binutils git curl
+    - mkdir -p dist
+    - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag
+
+    # Build the binaries with the correct version
+    - go build -ldflags "-X main.Version=${VERSION} -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHA}" -o dist/${PROJECT_NAME} ./cmd/harbinger
+    - strip dist/${PROJECT_NAME}
+
+    # Create packages for different platforms
+    - GOOS=linux GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION} -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHA}" -o dist/${PROJECT_NAME}-linux-amd64 ./cmd/harbinger
+    - GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION} -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHA}" -o dist/${PROJECT_NAME}-darwin-amd64 ./cmd/harbinger
+    - GOOS=windows GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION} -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHA}" -o dist/${PROJECT_NAME}-windows-amd64.exe ./cmd/harbinger
+
+    # Create archive packages with version in the filename
+    - cd dist
+    - tar -czf ${PROJECT_NAME}-${VERSION}-linux-amd64.tar.gz ${PROJECT_NAME}-linux-amd64
+    - tar -czf ${PROJECT_NAME}-${VERSION}-darwin-amd64.tar.gz ${PROJECT_NAME}-darwin-amd64
+    - zip ${PROJECT_NAME}-${VERSION}-windows-amd64.zip ${PROJECT_NAME}-windows-amd64.exe
+    - cd ..
+
+    # Get release-cli
     - curl --location --output /usr/local/bin/release-cli "https://gitlab.com/api/v4/projects/gitlab-org%2Frelease-cli/packages/generic/release-cli/latest/release-cli-linux-amd64"
     - chmod +x /usr/local/bin/release-cli
-    - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag if present
 
     # Upload the artifacts to the package registry
     - |
-      for file in dist/${PROJECT_NAME}-*.tar.gz dist/${PROJECT_NAME}-*.zip; do
+      for file in dist/${PROJECT_NAME}-${VERSION}-*.tar.gz dist/${PROJECT_NAME}-${VERSION}-*.zip; do
         filename=$(basename $file)
         echo "Uploading $filename to package registry..."
         curl --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file $file "${PACKAGE_REGISTRY_URL}/${VERSION}/${filename}"
@@ -156,7 +161,7 @@ release:
 
       # Prepare assets links for the release
       ASSETS=""
-      for file in dist/${PROJECT_NAME}-*.tar.gz dist/${PROJECT_NAME}-*.zip; do
+      for file in dist/${PROJECT_NAME}-${VERSION}-*.tar.gz dist/${PROJECT_NAME}-${VERSION}-*.zip; do
         filename=$(basename $file)
         if [ -n "$ASSETS" ]; then
           ASSETS="${ASSETS},"
