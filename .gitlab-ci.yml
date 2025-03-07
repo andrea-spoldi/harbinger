@@ -23,12 +23,11 @@ stages:
 
 variables:
   PROJECT_NAME: "harbinger"
-  GO_VERSION: "1.21.3"
 
 # Test job runs in normal pipelines
 test:
   stage: test
-  image: golang:${GO_VERSION}
+  image: registry.gitlab.com/gitlab-org/gitlab-build-images/ubi-9.5-golang-1.24-rust-1.73
   rules:
     - if: $RELEASE_ONLY == "true"
       when: never
@@ -39,7 +38,7 @@ test:
 # Build job runs in normal pipelines and tag pipelines
 build:
   stage: build
-  image: golang:${GO_VERSION}
+  image: registry.gitlab.com/gitlab-org/gitlab-build-images/ubi-9.5-golang-1.24-rust-1.73
   rules:
     - if: $VERSION_BUMP == "true"
       when: never
