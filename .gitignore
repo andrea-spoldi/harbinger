@@ -1,0 +1,42 @@
+# Binary files and directories
+/bin/
+/dist/
+
+
+# Terraform files
+*.tf
+*.tfstate
+*.tfstate.backup
+*.tfvars
+.terraform/
+.terraform.lock.hcl
+terraform.tfplan
+terraform.tfstate.d/
+
+# Go specific
+*.o
+*.a
+*.test
+*.out
+*.prof
+vendor/
+go.work
+
+# Temporary files
+*.swp
+*.swo
+*~
+*.log
+*.tmp
+.DS_Store
+.vscode/
+.idea/
+
+# Harbinger specific
+.harbinger.yaml
+.harbinger/config.yaml
+.harbinger/.cache/
+
+# Testing
+coverage.txt
+coverage.html
