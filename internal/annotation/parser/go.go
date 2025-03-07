@@ -53,10 +53,8 @@ func ParseGoFile(filePath string, verbose bool) ([]schema.Annotation, error) {
 			if strings.HasPrefix(commentText, schema.AnnotationPrefix) {
 				// Extract the annotation content (removing the prefix)
 				annotationContent := strings.TrimSpace(commentText)
-				fmt.Printf("Debug ---> %+v\n", annotationContent)
 				// Parse the annotation
 				matches := infraAnnotationRegex.FindStringSubmatch(annotationContent)
-				fmt.Printf("Debug ---> %+v\n", matches)
 				if len(matches) < 3 {
 					continue // Not a valid annotation format
 				}
