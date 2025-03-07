@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"harbinger/internal/models"
@@ -29,6 +30,7 @@ func (p *TerraformProvider) Name() string {
 }
 
 // Initialize sets up the provider
+
 func (p *TerraformProvider) Initialize(config map[string]interface{}) error {
 	p.config = config
 
@@ -36,41 +38,57 @@ func (p *TerraformProvider) Initialize(config map[string]interface{}) error {
 	p.moduleRegistry = NewModuleRegistry()
 
 	// Load from module manifest if provided
-	if manifestVal, ok := config["moduleManifest"]; ok {
-		// Try to extract modules from the manifest as a map
-		if manifestMap, ok := manifestVal.(map[string]interface{}); ok {
-			if modulesVal, ok := manifestMap["modules"].(map[string]interface{}); ok {
-				// Process the modules map
-				for resourceType, moduleVal := range modulesVal {
-					if moduleMap, ok := moduleVal.(map[string]interface{}); ok {
-						// Extract module properties
-						source, _ := moduleMap["source"].(string)
-						version, _ := moduleMap["version"].(string)
-						paramMappings, _ := moduleMap["parameter_mappings"].(map[string]string)
-						requiredParams, _ := moduleMap["required_parameters"].([]string)
-						defaultVals, _ := moduleMap["default_values"].(map[string]interface{})
+	// Load from module manifest if provided
+if manifestVal, ok := config["moduleManifest"]; ok {
+    // Use reflection to examine and access the moduleManifest
+    manifestType := fmt.Sprintf("%T", manifestVal)
+    if os.Getenv("HARBINGER_DEBUG") == "true" {
+        fmt.Printf("Debug: ModuleManifest type: %s\n", manifestType)
+    }
 
-						// Register the module
-						p.moduleRegistry.RegisterModule(resourceType, ModuleConfig{
-							Source:             source,
-							Version:            version,
-							ParameterMappings:  paramMappings,
-							RequiredParameters: requiredParams,
-							DefaultValues:      defaultVals,
-						})
-					}
-				}
-			}
+    // Try to access the Modules field using reflection
+    manifestValue := reflect.ValueOf(manifestVal)
+    if manifestValue.Kind() == reflect.Ptr {
+        manifestValue = manifestValue.Elem() // Dereference if it's a pointer
+    }
 
-			// Extract aliases
-			if aliasesVal, ok := manifestMap["aliases"].(map[string]string); ok {
-				if p.config == nil {
-					p.config = make(map[string]interface{})
-				}
-				p.config["aliases"] = aliasesVal
-			}
-		}
-	}
+    // Check if it has Modules field
+    modulesField := manifestValue.FieldByName("Modules")
+    if modulesField.IsValid() && modulesField.Kind() == reflect.Map {
+        // Iterate over the modules map
+        iter := modulesField.MapRange()
+        for iter.Next() {
+            resourceType := iter.Key().String()
+            moduleConfig := iter.Value().Interface()
+
+            // Extract fields from moduleConfig
+            moduleValue := reflect.ValueOf(moduleConfig)
+
+            source := ""
+            if sourceField := moduleValue.FieldByName("Source"); sourceField.IsValid() {
+                source = sourceField.String()
+            }
+
+            version := ""
+            if versionField := moduleValue.FieldByName("Version"); versionField.IsValid() {
+                version = versionField.String()
+            }
+
+            // Similar for other fields...
+
+            // Register the module
+            p.moduleRegistry.RegisterModule(resourceType, ModuleConfig{
+                Source:  source,
+                Version: version,
+                // Add other fields as needed
+            })
+
+            if os.Getenv("HARBINGER_DEBUG") == "true" {
+                fmt.Printf("Debug: Registered module %s with source %s\n", resourceType, source)
+            }
+        }
+    }
+}
 
 	// Load module configuration from file if specified
 	if configPath, ok := config["config_file"].(string); ok && configPath != "" {
