@@ -74,7 +74,7 @@ update_version:
       when: on_success
     - when: never
   script:
-    - apt-get update && apt-get install -y git bash curl jq
+    - apk add --no-cache git bash curl jq
     - chmod +x update_version.sh
     - ./update_version.sh
   artifacts:
@@ -97,7 +97,7 @@ push_version:
       when: on_success
     - when: never
   script:
-    - apt-get update && apt-get install -y git
+    - apk add --no-cache git
     - cat version.env
     - source version.env
     - echo "Pushing version $NEW_VERSION"
@@ -136,7 +136,7 @@ release:
       when: on_success
     - when: never
   script:
-    - apt-get update && apt-get install -y curl
+    - apt-get update && apt-get install -y git zip curl
     - curl --location --output /usr/local/bin/release-cli "https://gitlab.com/api/v4/projects/gitlab-org%2Frelease-cli/packages/generic/release-cli/latest/release-cli-linux-amd64"
     - chmod +x /usr/local/bin/release-cli
     - VERSION=${CI_COMMIT_TAG#v} # Remove 'v' prefix from tag if present
