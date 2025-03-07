@@ -91,6 +91,8 @@ then translates those signals into concrete infrastructure configurations.`,
 		Run:   runModuleDocs,
 	}
 
+	moduleDocsCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
+
 	// Init command to generate sample config
 	var initCmd = &cobra.Command{
 		Use:   "init",
@@ -218,9 +220,6 @@ func runGenerate(cmd *cobra.Command, args []string) {
 	// Extract aliases from the module manifest
 	aliases := moduleManifest.Aliases
 
-	fmt.Printf("DEBUG %+v\n", moduleManifest.Modules)
-	fmt.Printf("DEBUG %+v\n", aliases)
-
 	// Parse the project, passing aliases for resolution
 	fmt.Printf("Parsing %s for infrastructure annotations...\n", projectPath)
 	components, err := parser.ParseProject(projectPath, languages, aliases, verbose)
@@ -244,8 +243,6 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		"version":        Version,
 		"verbose":        verbose,
 	}
-
-	fmt.Printf("DEBUG %+v\n", providerConfig)
 
 	if verbose {
 		fmt.Printf("Debug: Initializing provider with config: %v\n", providerConfig)
