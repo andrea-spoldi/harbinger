@@ -37,8 +37,7 @@ func GetFileLanguage(filePath string) (SupportedLanguage, bool) {
 }
 
 // ParseProject parses all supported files in a project for infrastructure annotations
-// ParseProject parses all supported files in a project for infrastructure annotations
-func ParseProject(projectPath string, languages []string, aliases map[string]string) ([]models.ResourceComponent, error) {
+func ParseProject(projectPath string, languages []string, aliases map[string]string, verbose bool) ([]models.ResourceComponent, error) {
 	fmt.Printf("Starting to parse project: %s\n", projectPath)
 	fmt.Printf("Looking for languages: %v\n", languages)
 
@@ -65,12 +64,16 @@ func ParseProject(projectPath string, languages []string, aliases map[string]str
 		fmt.Printf("Added supported language: %s\n", lang)
 	}
 
+	if verbose {
+		fmt.Printf("Debug: Starting parsing with languages: %v\n", languages)
+		fmt.Printf("Debug: Using aliases: %v\n", aliases)
+	}
 	// Parse Go files if Go is in the supported languages
 	var allAnnotations []schema.Annotation
 
 	if supportedLangs[Go] {
 		fmt.Println("Parsing Go project files...")
-		goAnnotations, err := ParseGoProject(projectPath)
+		goAnnotations, err := ParseGoProject(projectPath, verbose)
 		if err != nil {
 			fmt.Printf("ERROR parsing Go files: %v\n", err)
 			return nil, fmt.Errorf("error parsing Go files: %w", err)

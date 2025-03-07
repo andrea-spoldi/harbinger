@@ -13,7 +13,8 @@ import (
 	"harbinger/internal/config"
 	"harbinger/internal/models"
 	"harbinger/internal/providers"
-	"harbinger/internal/providers/terraform")
+	"harbinger/internal/providers/terraform"
+)
 
 // Version information - could be set during build
 var (
@@ -183,6 +184,23 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		fmt.Printf("Debug: Module config: %s\n", moduleConfigPath)
 		fmt.Printf("Debug: Loaded %d module configurations\n", len(moduleManifest.Modules))
 		fmt.Printf("Debug: Loaded %d aliases\n", len(moduleManifest.Aliases))
+
+		// Add detailed module configurations output
+		fmt.Println("Debug: Module configurations:")
+		for name, module := range moduleManifest.Modules {
+			fmt.Printf("  - %s:\n", name)
+			fmt.Printf("    Source: %s\n", module.Source)
+			fmt.Printf("    Version: %s\n", module.Version)
+			fmt.Printf("    Required Parameters: %v\n", module.RequiredParameters)
+			fmt.Printf("    Parameter Mappings: %v\n", module.ParameterMappings)
+			fmt.Printf("    Default Values: %v\n", module.DefaultValues)
+		}
+
+		// Add detailed aliases output
+		fmt.Println("Debug: Aliases:")
+		for alias, target := range moduleManifest.Aliases {
+			fmt.Printf("  - %s -> %s\n", alias, target)
+		}
 	}
 
 	// Extract aliases from the module manifest
@@ -190,7 +208,7 @@ func runGenerate(cmd *cobra.Command, args []string) {
 
 	// Parse the project, passing aliases for resolution
 	fmt.Printf("Parsing %s for infrastructure annotations...\n", projectPath)
-	components, err := parser.ParseProject(projectPath, languages, aliases)
+	components, err := parser.ParseProject(projectPath, languages, aliases, verbose)
 	if err != nil {
 		fmt.Printf("Error parsing project: %v\n", err)
 		os.Exit(1)
