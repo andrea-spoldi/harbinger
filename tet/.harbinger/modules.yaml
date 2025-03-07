@@ -1,0 +1,7 @@
+version: "1.0"
+description: "Debug"
+provider: terraform
+modules:
+  aws.s3.Bucket:
+    source: "github.com/terraform-aws-modules/terraform-aws-s3-bucket"
+    version: "v3.7.1"
