@@ -62,7 +62,7 @@ then translates those signals into concrete infrastructure configurations.`,
 	generateCmd.Flags().BoolP("dry-run", "d", false, "Perform a dry run without generating files")
 	generateCmd.Flags().StringP("environment", "e", "development", "Environment (development, staging, production)")
 	generateCmd.Flags().BoolP("verbose", "v", false, "Enable verbose output")
-	generateCmd.Flags().StringP("module-config", "m", "", "Path to custom module configuration file")
+	generateCmd.Flags().StringP("module-config", "m", "", "Path to custom module configuration file (defaults to <project>/.harbinger/modules.yaml)")
 
 	// List providers command
 	var listProvidersCmd = &cobra.Command{
@@ -164,14 +164,24 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
+	// Get module config path with proper error handling
 	moduleConfigPath, err := cmd.Flags().GetString("module-config")
 	if err != nil {
 		fmt.Printf("Error retrieving module-config flag: %v\n", err)
 		os.Exit(1)
 	}
 
+	// If module config path is not specified, set default based on project path
+	if moduleConfigPath == "" {
+		moduleConfigPath = filepath.Join(projectPath, ".harbinger", "modules.yaml")
+		if verbose {
+			fmt.Printf("Debug: Using default module config path: %s\n", moduleConfigPath)
+		}
+	}
+
 	// Load module configuration
 	moduleManifest, err := config.LoadModuleManifest(projectPath, moduleConfigPath)
+
 	if err != nil {
 		fmt.Printf("Error loading module configuration: %v\n", err)
 		os.Exit(1)
@@ -208,6 +218,9 @@ func runGenerate(cmd *cobra.Command, args []string) {
 	// Extract aliases from the module manifest
 	aliases := moduleManifest.Aliases
 
+	fmt.Printf("DEBUG %+v\n", moduleManifest.Modules)
+	fmt.Printf("DEBUG %+v\n", aliases)
+
 	// Parse the project, passing aliases for resolution
 	fmt.Printf("Parsing %s for infrastructure annotations...\n", projectPath)
 	components, err := parser.ParseProject(projectPath, languages, aliases, verbose)
@@ -231,6 +244,8 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		"version":        Version,
 		"verbose":        verbose,
 	}
+
+	fmt.Printf("DEBUG %+v\n", providerConfig)
 
 	if verbose {
 		fmt.Printf("Debug: Initializing provider with config: %v\n", providerConfig)
