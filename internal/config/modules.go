@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -26,11 +27,24 @@ type ModuleConfig struct {
 	DefaultValues      map[string]interface{} `yaml:"default_values"`
 }
 
+// Helper function
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
 // LoadModuleManifest loads module configurations with the following precedence:
 // 1. User-specified file (if provided)
 // 2. Project-specific file (.harbinger/modules.yaml in the project directory)
 // 3. User global file (~/.harbinger/modules.yaml)
 // 4. Default built-in configuration
+
 func LoadModuleManifest(projectDir string, userSpecifiedFile string) (*ModuleManifest, error) {
 	// Start with built-in defaults
 	manifest := getDefaultModuleManifest()
@@ -92,9 +106,24 @@ func mergeFromFile(filePath string, into *ModuleManifest) error {
 	}
 
 	var fileManifest ModuleManifest
-	if err := yaml.Unmarshal(data, &fileManifest); err != nil {
+
+	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
+	decoder.KnownFields(true) // This will error on unknown fields
+	if err := decoder.Decode(&fileManifest); err != nil {
+		fmt.Printf("Debug: YAML decode error: %v\n", err)
 		return err
 	}
+
+	if fileManifest.Modules == nil {
+		fmt.Println("Debug: Modules field is nil!")
+	} else if len(fileManifest.Modules) == 0 {
+		fmt.Println("Debug: Modules field is empty (but initialized)!")
+	} else {
+		fmt.Printf("Debug: Found %d modules in YAML\n", len(fileManifest.Modules))
+	}
+
+	yamlStr, _ := yaml.Marshal(fileManifest)
+	fmt.Printf("Debug: Parsed YAML structure:\n%s\n", string(yamlStr))
 
 	// Merge modules (overriding existing ones)
 	for name, config := range fileManifest.Modules {
