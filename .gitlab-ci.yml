@@ -27,7 +27,7 @@ variables:
 # Test job runs in normal pipelines
 test:
   stage: test
-  image: registry.gitlab.com/gitlab-org/gitlab-build-images/ubi-9.5-golang-1.24-rust-1.73
+  image: golang:1.24-alpine
   rules:
     - if: $RELEASE_ONLY == "true"
       when: never
@@ -38,12 +38,13 @@ test:
 # Build job runs in normal pipelines and tag pipelines
 build:
   stage: build
-  image: registry.gitlab.com/gitlab-org/gitlab-build-images/ubi-9.5-golang-1.24-rust-1.73
+  image: golang:1.24-alpine
   rules:
     - if: $VERSION_BUMP == "true"
       when: never
     - when: on_success
   script:
+    - apk add zip
     - mkdir -p dist
     - go build -ldflags "-X main.Version=$([ -n "$CI_COMMIT_TAG" ] && echo ${CI_COMMIT_TAG#v} || echo 'dev') -X main.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X main.CommitSHA=${CI_COMMIT_SHORT_SHA}" -o dist/${PROJECT_NAME} ./cmd/harbinger
     - strip dist/${PROJECT_NAME}
