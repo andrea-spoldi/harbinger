@@ -13,6 +13,7 @@ import (
 	"harbinger/internal/config"
 	"harbinger/internal/models"
 	"harbinger/internal/providers"
+	"harbinger/internal/providers/cdktf"
 	"harbinger/internal/providers/terraform"
 )
 
@@ -31,6 +32,11 @@ func registerProviders() {
 	providers.RegisterProvider("terraform", tfProvider)
 
 	fmt.Println("Terraform provider registered!")
+
+	cdktfProvider := cdktf.NewCDKTFProvider()
+	providers.RegisterProvider("cdktf", cdktfProvider)
+
+	fmt.Println("CDKTF provider registered!")
 }
 
 func main() {
@@ -57,7 +63,7 @@ then translates those signals into concrete infrastructure configurations.`,
 	// Add flags to generate command
 	generateCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
 	generateCmd.Flags().StringP("output", "o", "./infrastructure", "Path to the output directory")
-	generateCmd.Flags().StringP("provider", "r", "terraform", "Provider (terraform, crossplane)")
+	generateCmd.Flags().StringP("provider", "r", "terraform", "Provider (terraform, cdktf)")
 	generateCmd.Flags().StringSliceP("languages", "l", []string{"go"}, "Languages to parse (go, python)")
 	generateCmd.Flags().BoolP("dry-run", "d", false, "Perform a dry run without generating files")
 	generateCmd.Flags().StringP("environment", "e", "development", "Environment (development, staging, production)")
