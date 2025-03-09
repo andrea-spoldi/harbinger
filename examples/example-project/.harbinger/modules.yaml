@@ -4,16 +4,19 @@ provider: "terraform"
 
 modules:
   aws.s3.Bucket:
-    source: "git::https://github.com/example-org/terraform-modules//s3/secure-bucket?ref=v2.1.0"
+    source: "git::https://github.com/terraform-aws-modules/terraform-aws-s3-bucket"
+    version: "v4.6.0"
     parameter_mappings:
-      name: "bucket_name"
-      encryption_enabled: "enable_encryption"
+      name: "bucket" # Map 'name' annotation to 'bucket' parameter
+    parameter_transformations: # Add a transformation section
+      versioning_enabled: # This transforms the simple boolean to the map
+        target: "versioning" # Target parameter name
+        transform: "{ enabled = %v }" # Transformation template
     required_parameters:
       - name
     default_values:
       acl: "private"
       versioning_enabled: true
-      encryption_enabled: true
 
   aws.lambda.Function:
     source: "git::https://github.com/example-org/terraform-modules//lambda/standard?ref=v1.5.0"
