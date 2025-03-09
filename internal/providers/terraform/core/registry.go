@@ -2,20 +2,16 @@ package core
 
 import (
 	"fmt"
-	"harbinger/internal/models"
 	"sync"
+
+	"harbinger/internal/models"
+	"harbinger/internal/providers/terraform/common"
+	"harbinger/internal/providers/terraform/core/dynamodb"
+	"harbinger/internal/providers/terraform/core/s3"
 )
 
-// Module defines the interface for a core module
-type Module interface {
-	Name() string
-	Description() string
-	DefaultParameters() map[string]interface{}
-	RequiredParameters() []string
-	ValidateParameters(params map[string]interface{}) []string
-	GenerateTerraform(component models.ResourceComponent, indent int) (string, error)
-	Examples() []string
-}
+// Use the Module interface from common package
+type Module = common.Module
 
 // ModuleRegistry manages the available core modules
 type ModuleRegistry struct {
@@ -31,9 +27,9 @@ func NewModuleRegistry() *ModuleRegistry {
 		typeAliases: make(map[string]string),
 	}
 
-	// Register core modules
-	r.RegisterModule(NewS3BucketModule())
-	r.RegisterModule(NewDynamoDBTableModule())
+	// Register core modules from their respective packages
+	r.RegisterModule(s3.New())
+	r.RegisterModule(dynamodb.New())
 
 	// Register aliases
 	r.RegisterAlias("s3", "aws.s3.Bucket")

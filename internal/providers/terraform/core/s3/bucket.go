@@ -1,34 +1,35 @@
-package core
+package s3
 
 import (
 	"fmt"
 	"strings"
 
 	"harbinger/internal/models"
+	"harbinger/internal/providers/terraform/common"
 )
 
-// S3BucketModule provides S3 bucket functionality
-type S3BucketModule struct {
+// BucketModule provides S3 bucket functionality
+type BucketModule struct {
 	// Base implementation
 }
 
-// NewS3BucketModule creates a new S3 bucket module
-func NewS3BucketModule() *S3BucketModule {
-	return &S3BucketModule{}
+// New creates a new S3 bucket module
+func New() *BucketModule {
+	return &BucketModule{}
 }
 
 // Name returns the module name
-func (m *S3BucketModule) Name() string {
+func (m *BucketModule) Name() string {
 	return "aws.s3.Bucket"
 }
 
 // Description returns the module description
-func (m *S3BucketModule) Description() string {
+func (m *BucketModule) Description() string {
 	return "Creates an AWS S3 bucket with recommended security settings"
 }
 
 // DefaultParameters returns the default parameter values
-func (m *S3BucketModule) DefaultParameters() map[string]interface{} {
+func (m *BucketModule) DefaultParameters() map[string]interface{} {
 	return map[string]interface{}{
 		"acl":                "private",
 		"versioning_enabled": false,
@@ -38,12 +39,12 @@ func (m *S3BucketModule) DefaultParameters() map[string]interface{} {
 }
 
 // RequiredParameters returns the required parameters
-func (m *S3BucketModule) RequiredParameters() []string {
+func (m *BucketModule) RequiredParameters() []string {
 	return []string{"name"}
 }
 
 // Examples returns example annotations
-func (m *S3BucketModule) Examples() []string {
+func (m *BucketModule) Examples() []string {
 	return []string{
 		"// @infra:resource s3 app-assets",
 		"// @infra:param name=\"my-app-assets\"",
@@ -53,7 +54,7 @@ func (m *S3BucketModule) Examples() []string {
 }
 
 // ValidateParameters validates the provided parameters
-func (m *S3BucketModule) ValidateParameters(params map[string]interface{}) []string {
+func (m *BucketModule) ValidateParameters(params map[string]interface{}) []string {
 	var errors []string
 
 	// Check required parameters
@@ -90,7 +91,7 @@ func (m *S3BucketModule) ValidateParameters(params map[string]interface{}) []str
 }
 
 // GenerateTerraform generates Terraform code for this module
-func (m *S3BucketModule) GenerateTerraform(component models.ResourceComponent, indent int) (string, error) {
+func (m *BucketModule) GenerateTerraform(component models.ResourceComponent, indent int) (string, error) {
 	var sb strings.Builder
 
 	// Extract parameters with defaults
@@ -101,7 +102,7 @@ func (m *S3BucketModule) GenerateTerraform(component models.ResourceComponent, i
 
 	// Convert to Terraform module
 	indentStr := strings.Repeat(" ", indent)
-	sb.WriteString(fmt.Sprintf("%smodule \"%s\" {\n", indentStr, normalizeResourceName(component.Name)))
+	sb.WriteString(fmt.Sprintf("%smodule \"%s\" {\n", indentStr, common.NormalizeResourceName(component.Name)))
 	sb.WriteString(fmt.Sprintf("%s  source  = \"terraform-aws-modules/s3-bucket/aws\"\n", indentStr))
 	sb.WriteString(fmt.Sprintf("%s  version = \"3.7.0\"\n\n", indentStr))
 
@@ -144,16 +145,4 @@ func (m *S3BucketModule) GenerateTerraform(component models.ResourceComponent, i
 	sb.WriteString(fmt.Sprintf("%s}\n", indentStr))
 
 	return sb.String(), nil
-}
-
-// normalizeResourceName converts a component name to a valid Terraform identifier
-func normalizeResourceName(name string) string {
-	// Replace non-alphanumeric characters with underscores
-	result := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			return r
-		}
-		return '_'
-	}, name)
-	return result
 }
