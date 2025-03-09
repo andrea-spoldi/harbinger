@@ -92,6 +92,7 @@ then translates those signals into concrete infrastructure configurations.`,
 	}
 
 	moduleDocsCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
+	moduleDocsCmd.Flags().BoolP("core", "c", false, "Generate documentation for core modules only")
 
 	// Init command to generate sample config
 	var initCmd = &cobra.Command{
@@ -356,7 +357,31 @@ func runModuleDocs(cmd *cobra.Command, args []string) {
 
 	moduleConfigPath, _ := cmd.Flags().GetString("module-config")
 
-	// Load module configuration
+	// Check if we're generating core module docs specifically
+	showCore, _ := cmd.Flags().GetBool("core")
+	if showCore {
+		// Generate core module documentation
+		docs := terraform.GenerateCoreModuleDocs()
+
+		// Create output directory
+		docsDir := filepath.Join(outputPath, "docs")
+		if err := os.MkdirAll(docsDir, 0755); err != nil {
+			fmt.Printf("Error creating docs directory: %v\n", err)
+			os.Exit(1)
+		}
+
+		// Write documentation to file
+		docsPath := filepath.Join(docsDir, "core-modules.md")
+		if err := os.WriteFile(docsPath, []byte(docs), 0644); err != nil {
+			fmt.Printf("Error writing documentation: %v\n", err)
+			os.Exit(1)
+		}
+
+		fmt.Printf("Core module documentation generated at %s\n", docsPath)
+		return
+	}
+
+	// Load module configuration for provider-specific docs
 	moduleManifest, err := config.LoadModuleManifest(projectPath, moduleConfigPath)
 	if err != nil {
 		fmt.Printf("Error loading module configuration: %v\n", err)
