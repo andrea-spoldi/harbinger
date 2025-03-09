@@ -9,12 +9,16 @@ import (
 
 	"harbinger/internal/models"
 	"harbinger/internal/providers"
+	"harbinger/internal/providers/terraform/core"
 )
 
 // TerraformProvider implements the Provider interface for Terraform
 type TerraformProvider struct {
-	moduleRegistry ModuleRegistry
-	config         map[string]interface{}
+	moduleRegistry     ModuleRegistry
+	coreModuleRegistry *core.ModuleRegistry
+	config             map[string]interface{}
+	verbose            bool
+	schemaCachePath    string
 }
 
 // NewTerraformProvider creates a new Terraform provider
@@ -29,13 +33,22 @@ func (p *TerraformProvider) Name() string {
 	return "terraform"
 }
 
-// Initialize sets up the provider
+// getBoolValue safely gets a boolean value from a config map
+func getBoolValue(config map[string]interface{}, key string) bool {
+	if val, ok := config[key].(bool); ok {
+		return val
+	}
+	return false
+}
 
+// Initialize sets up the provider
 func (p *TerraformProvider) Initialize(config map[string]interface{}) error {
 	p.config = config
+	p.verbose = getBoolValue(config, "verbose")
 
-	// Initialize module registry
+	// Initialize module registries
 	p.moduleRegistry = NewModuleRegistry()
+	p.coreModuleRegistry = core.NewModuleRegistry()
 
 	// Load from module manifest if provided
 	// Load from module manifest if provided
@@ -114,7 +127,19 @@ func (p *TerraformProvider) ValidateComponents(components []models.ResourceCompo
 	for i := range components {
 		component := &components[i]
 
-		// Check if resource type has a module configuration
+		// First try core modules
+		if module, found := p.coreModuleRegistry.GetModule(component.Type); found {
+			validationErrors := module.ValidateParameters(component.Parameters)
+			for _, errMsg := range validationErrors {
+				errors = append(errors, providers.ValidationError{
+					Component: component,
+					Message:   errMsg,
+				})
+			}
+			continue
+		}
+
+		// Fall back to external module registry
 		moduleConfig, found := p.moduleRegistry.GetModuleConfig(component.Type)
 		if !found {
 			errors = append(errors, providers.ValidationError{
@@ -178,6 +203,18 @@ func (p *TerraformProvider) GenerateManifests(components []models.ResourceCompon
 
 	// Generate a module block for each component
 	for _, component := range components {
+		// First try core modules
+		if module, found := p.coreModuleRegistry.GetModule(component.Type); found {
+			// Generate Terraform code using the core module
+			terraformCode, err := module.GenerateTerraform(component, 0)
+			if err != nil {
+				return fmt.Errorf("failed to generate Terraform for %s: %w", component.Name, err)
+			}
+
+			fmt.Fprint(mainFile, terraformCode)
+			fmt.Fprint(mainFile, "\n")
+			continue
+		}
 		moduleConfig, found := p.moduleRegistry.GetModuleConfig(component.Type)
 		if !found {
 			return fmt.Errorf("no module configuration found for resource type: %s", component.Type)
@@ -361,4 +398,9 @@ func formatTerraformValue(value interface{}) string {
 	default:
 		return fmt.Sprintf(`"%v"`, v)
 	}
+}
+
+// GenerateCoreModuleDocs generates documentation for all core modules
+func GenerateCoreModuleDocs() string {
+	return core.GenerateModuleDocs()
 }
