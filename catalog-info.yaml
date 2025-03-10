@@ -24,30 +24,3 @@ spec:
   type: tool
   lifecycle: production # or "development" if it's not ready for production yet
   owner: application-platform-team # replace with your actual team name
-  providesApis:
-    - harbinger-cli
-
----
-apiVersion: backstage.io/v1alpha1
-kind: API
-metadata:
-  name: harbinger-cli
-  description: CLI interface for Harbinger infrastructure annotation processor
-spec:
-  type: cli
-  lifecycle: production # or "development" if it's not ready for production yet
-  owner: team-platform # replace with your actual team name
-  definition:
-    $text: |
-      harbinger - Generate infrastructure from code annotations
-
-      USAGE:
-        harbinger [command]
-
-      COMMANDS:
-        generate       Generate infrastructure manifests
-        list-providers List available infrastructure providers
-        version        Print the version number
-        docs           Generate documentation
-        init           Initialize a project with Harbinger configuration
-        help           Help about any command
