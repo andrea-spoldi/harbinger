@@ -21,6 +21,6 @@ metadata:
       title: Project Website
       icon: website
 spec:
-  type: tool
+  type: service
   lifecycle: production # or "development" if it's not ready for production yet
   owner: application-platform-team # replace with your actual team name
