@@ -2,7 +2,7 @@ package lambda
 
 import (
 	"github.com/aws/constructs-go/constructs/v10"
-	"github.com/cdktf/cdktf-provider-aws-go/aws/v12/lambdafunction"
+	"github.com/cdktf/cdktf-provider-aws-go/aws/v19/lambdafunction"
 
 	"harbinger/internal/models"
 	"harbinger/internal/providers/cdktf/common"
