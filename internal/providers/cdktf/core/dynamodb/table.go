@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/aws/constructs-go/constructs/v10"
-	"github.com/cdktf/cdktf-provider-aws-go/aws/v12/dynamodbtable"
+	"github.com/cdktf/cdktf-provider-aws-go/aws/v19/dynamodbtable"
 
 	"harbinger/internal/models"
 	"harbinger/internal/providers/cdktf/common"
