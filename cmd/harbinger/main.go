@@ -99,6 +99,7 @@ then translates those signals into concrete infrastructure configurations.`,
 
 	moduleDocsCmd.Flags().StringP("project", "p", "./", "Path to the project root directory")
 	moduleDocsCmd.Flags().BoolP("core", "c", false, "Generate documentation for core modules only")
+	moduleDocsCmd.Flags().StringP("provider", "r", "terraform", "Provider (terraform, cdktf)")
 
 	// Init command to generate sample config
 	var initCmd = &cobra.Command{
@@ -349,13 +350,21 @@ func runVersion(cmd *cobra.Command, args []string) {
 
 // runModuleDocs handles the module documentation command
 func runModuleDocs(cmd *cobra.Command, args []string) {
+	// Define default output path
 	outputPath, err := cmd.Flags().GetString("output")
-	if err != nil {
+	if err != nil || outputPath == "" {
 		// Default to current directory if not specified
 		outputPath = "./"
 	}
 
-	// First load module configuration
+	// Load provider name from flags
+	providerName, err := cmd.Flags().GetString("provider")
+	if err != nil || providerName == "" {
+		fmt.Println("Provider name must be specified with the --provider flag")
+		os.Exit(1) // Exit if provider name is not specified
+	}
+
+	// Load project path and module configuration path
 	projectPath, _ := cmd.Flags().GetString("project")
 	if projectPath == "" {
 		projectPath = "./"
@@ -363,28 +372,11 @@ func runModuleDocs(cmd *cobra.Command, args []string) {
 
 	moduleConfigPath, _ := cmd.Flags().GetString("module-config")
 
-	// Check if we're generating core module docs specifically
+	// Skip core module documentation generation as new logic uses provider-specific docs
 	showCore, _ := cmd.Flags().GetBool("core")
 	if showCore {
-		// Generate core module documentation
-		docs := terraform.GenerateCoreModuleDocs()
-
-		// Create output directory
-		docsDir := filepath.Join(outputPath, "docs")
-		if err := os.MkdirAll(docsDir, 0755); err != nil {
-			fmt.Printf("Error creating docs directory: %v\n", err)
-			os.Exit(1)
-		}
-
-		// Write documentation to file
-		docsPath := filepath.Join(docsDir, "core-modules.md")
-		if err := os.WriteFile(docsPath, []byte(docs), 0644); err != nil {
-			fmt.Printf("Error writing documentation: %v\n", err)
-			os.Exit(1)
-		}
-
-		fmt.Printf("Core module documentation generated at %s\n", docsPath)
-		return
+		fmt.Println("The 'core' option is deprecated and ignored when specifying a provider. Use the provider option instead.")
+		os.Exit(1)
 	}
 
 	// Load module configuration for provider-specific docs
@@ -394,10 +386,12 @@ func runModuleDocs(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Generate documentation for each provider type
-	providerName := moduleManifest.Provider
+	// Check the specified provider in module manifest if applicable
+	if providerName == "" {
+		providerName = moduleManifest.Provider
+	}
 
-	// Get the provider
+	// Get the appropriate provider
 	provider, err := providers.GetProvider(providerName)
 	if err != nil {
 		fmt.Printf("Error getting provider '%s': %v\n", providerName, err)
@@ -414,7 +408,7 @@ func runModuleDocs(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Generate documentation
+	// Check if the provider supports documentation generation
 	if p, ok := provider.(providers.DocumentationGenerator); ok {
 		fmt.Printf("Generating module documentation for %s provider...\n", providerName)
 		if err := p.GenerateModuleDocs(outputPath); err != nil {
