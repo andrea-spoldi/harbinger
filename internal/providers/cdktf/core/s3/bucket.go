@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aws/constructs-go/constructs/v10"
-	"github.com/cdktf/cdktf-provider-aws-go/aws/v12/s3bucket"
-
 	"harbinger/internal/models"
 	"harbinger/internal/providers/cdktf/common"
+
+	"github.com/aws/constructs-go/constructs/v10"
+	"github.com/cdktf/cdktf-provider-aws-go/aws/v19/s3bucket"
 )
 
 // BucketModule provides S3 bucket functionality
@@ -100,14 +100,13 @@ func (m *BucketModule) GenerateCDKTF(scope constructs.Construct, id string, comp
 
 	// Extract basic properties
 	bucketName, _ := params["name"].(string)
-	acl, _ := params["acl"].(string)
+	// acl, _ := params["acl"].(string)
 	versioningEnabled, _ := params["versioning_enabled"].(bool)
 	encryptionEnabled, _ := params["encryption_enabled"].(bool)
 
 	// Create bucket config
 	bucketConfig := &s3bucket.S3BucketConfig{
 		Bucket: common.StringValue(bucketName),
-		Acl:    common.StringValue(acl),
 		Versioning: &s3bucket.S3BucketVersioning{
 			Enabled: common.BoolValue(versioningEnabled),
 		},
@@ -148,6 +147,27 @@ func (m *BucketModule) GenerateCDKTF(scope constructs.Construct, id string, comp
 
 	// Create the bucket
 	bucket := s3bucket.NewS3Bucket(scope, common.StringValue(id), bucketConfig)
+
+	// TODO
+	// // Set OwnershipRule
+
+	// bucketOwnershipRuleConfig := &s3bucketownershipcontrols.S3BucketOwnershipControlsConfig{
+	// 	Bucket: common.StringValue(bucketName),
+	// 	DependsOn: []cdktf.ITerraformDependable{bucket},
+	// 	Rule: *s3bucketownershipcontrols.S3BucketOwnershipControlsRule,
+	// }
+
+	// // Set ACL
+	// bucketAclConfig := &s3bucketacl.S3BucketAclConfig{
+	// 	Acl:    common.StringValue(acl),
+	// 	Bucket: common.StringValue(bucketName),
+	// }
+
+	// // Create the bucket ownership rule
+	// s3bucketownershipcontrols.NewS3BucketOwnershipControls(scope, common.StringValue(id+"-ownership"), bucketOwnershipRuleConfig)
+
+	// // Create the bucket ACL
+	// s3bucketacl.NewS3BucketAcl(scope, common.StringValue(id+"-acl"), bucketAclConfig)
 
 	return bucket
 }
