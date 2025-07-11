@@ -197,6 +197,15 @@ func runGenerate(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
+	// Check if provider should be taken from configuration file
+	// If the user didn't explicitly set the provider flag, use the one from config
+	if !cmd.Flags().Changed("provider") && moduleManifest.Provider != "" {
+		providerName = moduleManifest.Provider
+		if verbose {
+			fmt.Printf("Debug: Using provider from config file: %s\n", providerName)
+		}
+	}
+
 	// Verbose logging
 	if verbose {
 		fmt.Printf("Debug: Using provider: %s\n", providerName)

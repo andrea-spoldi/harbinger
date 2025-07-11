@@ -11,6 +11,7 @@ import (
 	"harbinger/internal/providers/cdktf/core/dynamodb"
 	"harbinger/internal/providers/cdktf/core/lambda"
 	"harbinger/internal/providers/cdktf/core/s3"
+	"harbinger/internal/providers/cdktf/core/sqs"
 )
 
 // Use the Module interface from common package
@@ -34,11 +35,13 @@ func NewModuleRegistry() *ModuleRegistry {
 	r.RegisterModule(s3.New())
 	r.RegisterModule(dynamodb.New())
 	r.RegisterModule(lambda.New())
+	r.RegisterModule(sqs.New())
 
 	// Register aliases
 	r.RegisterAlias("s3", "aws.s3.Bucket")
 	r.RegisterAlias("dynamodb", "aws.dynamodb.Table")
 	r.RegisterAlias("lambda", "aws.lambda.Function")
+	r.RegisterAlias("sqs.fifo", "aws.sqs.Fifo")
 
 	return r
 }

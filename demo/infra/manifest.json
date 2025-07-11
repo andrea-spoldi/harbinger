@@ -1,0 +1,16 @@
+{
+  "stacks": {
+    "demo": {
+      "annotations": [
+      ],
+      "constructPath": "demo",
+      "dependencies": [
+      ],
+      "name": "demo",
+      "stackMetadataPath": "stacks/demo/metadata.json",
+      "synthesizedStackPath": "stacks/demo/cdk.tf",
+      "workingDirectory": "stacks/demo"
+    }
+  },
+  "version": "0.21.0"
+}

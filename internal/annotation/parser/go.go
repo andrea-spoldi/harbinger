@@ -87,8 +87,8 @@ func FindGoFiles(rootDir string) ([]string, error) {
 			return err
 		}
 
-		// Skip hidden directories
-		if info.IsDir() && strings.HasPrefix(info.Name(), ".") {
+		// Skip hidden directories, but not the current directory "."
+		if info.IsDir() && strings.HasPrefix(info.Name(), ".") && info.Name() != "." {
 			return filepath.SkipDir
 		}
 

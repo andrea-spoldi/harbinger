@@ -1,0 +1,5 @@
+version: "1.0"
+description: Default Harbinger module configuration
+provider: cdktf
+modules:
+ 

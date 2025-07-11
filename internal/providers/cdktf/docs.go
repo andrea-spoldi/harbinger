@@ -24,7 +24,7 @@ func (p *CDKTFProvider) GenerateModuleDocs(outputDir string) error {
 	sb.WriteString("Harbinger provides the following infrastructure modules using CDKTF:\n\n")
 
 	// Get all modules
-	coreModules := p.coreModuleRegistry.ListModules()
+	coreModules := p.registry.ListModules()
 
 	// Sort modules by name for consistent output
 	moduleNames := make([]string, 0, len(coreModules))
@@ -126,7 +126,7 @@ func (p *CDKTFProvider) GenerateModuleDocs(outputDir string) error {
 	fmt.Fprintf(infoFile, "## Supported Resources\n\n")
 
 	// List all supported resource types
-	resourceTypes := p.GetResourceTypes()
+	resourceTypes := p.getResourceTypes()
 	sort.Strings(resourceTypes)
 
 	for _, resourceType := range resourceTypes {
@@ -134,6 +134,18 @@ func (p *CDKTFProvider) GenerateModuleDocs(outputDir string) error {
 	}
 
 	return nil
+}
+
+// getResourceTypes returns supported resource types
+func (p *CDKTFProvider) getResourceTypes() []string {
+	modules := p.registry.ListModules()
+	types := make([]string, 0, len(modules))
+
+	for _, module := range modules {
+		types = append(types, module.Name())
+	}
+
+	return types
 }
 
 func formatRequired(required bool) string {
