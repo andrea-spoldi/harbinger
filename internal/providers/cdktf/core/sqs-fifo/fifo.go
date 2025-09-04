@@ -1,4 +1,4 @@
-package sqs
+package sqsfifo
 
 import (
 	"fmt"

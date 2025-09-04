@@ -12,6 +12,7 @@ import (
 	"harbinger/internal/providers/cdktf/core/lambda"
 	"harbinger/internal/providers/cdktf/core/s3"
 	"harbinger/internal/providers/cdktf/core/sqs"
+	sqsfifo "harbinger/internal/providers/cdktf/core/sqs-fifo"
 )
 
 // Use the Module interface from common package
@@ -35,13 +36,15 @@ func NewModuleRegistry() *ModuleRegistry {
 	r.RegisterModule(s3.New())
 	r.RegisterModule(dynamodb.New())
 	r.RegisterModule(lambda.New())
-	r.RegisterModule(sqs.New())
+	r.RegisterModule(sqs.New())     // Standard queue module
+	r.RegisterModule(sqsfifo.New()) // FIFO queue module
 
 	// Register aliases
 	r.RegisterAlias("s3", "aws.s3.Bucket")
 	r.RegisterAlias("dynamodb", "aws.dynamodb.Table")
 	r.RegisterAlias("lambda", "aws.lambda.Function")
 	r.RegisterAlias("sqs.fifo", "aws.sqs.Fifo")
+	r.RegisterAlias("sqs.queue", "aws.sqs.Queue") // Default SQS to standard queue
 
 	return r
 }
