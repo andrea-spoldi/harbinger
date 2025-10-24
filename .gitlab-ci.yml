@@ -15,8 +15,21 @@ default:
   tags:
     - apt
 
+include:
+  - component: docebo/application-platform-team/platform/gitlab-ci-components/renovate
+    inputs:
+      stage: renovate
+      renovate_image: ghcr.io/renovatebot/renovate:41
+      extra_flags: "--log-level=debug"
+renovate:
+  extends: .renovate
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH'
+
 stages:
   - test
+  - renovate
   - build
   - versioning
   - release
