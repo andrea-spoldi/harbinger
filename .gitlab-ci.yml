@@ -11,9 +11,9 @@ workflow:
         HOTFIX: "true"
     - when: always
 
-default:
-  tags:
-    - apt
+# default:
+#   tags:
+#     - apt
 
 include:
   - component: $CI_SERVER_FQDN/docebo/application-platform-team/platform/gitlab-ci-components/renovate@1.9.1
