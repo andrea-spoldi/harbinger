@@ -183,6 +183,273 @@ More examples can be found in the [examples directory](./examples).
 - [Provider Configuration](./docs/providers.md)
 - [Module Registry](./docs/modules.md)
 - [Advanced Usage](./docs/advanced.md)
+- [Adding New Modules](#adding-new-modules)
+
+## Adding New Modules
+
+Harbinger's modular architecture makes it easy to add support for new AWS services or extend existing ones. This guide walks you through creating a new infrastructure module.
+
+### Module Structure
+
+Each module must implement the `Module` interface defined in `internal/providers/cdktf/common/utils.go`:
+
+```go
+type Module interface {
+    Name() string
+    Description() string
+    DefaultParameters() map[string]interface{}
+    RequiredParameters() []string
+    ValidateParameters(params map[string]interface{}) []string
+    GenerateCDKTF(scope constructs.Construct, id string, component models.ResourceComponent) constructs.Construct
+    Examples() []string
+}
+```
+
+### Step-by-Step Guide
+
+#### 1. Create the Module File
+
+Create a new Go file in the appropriate service directory under `internal/providers/cdktf/core/`:
+
+```bash
+# For a new service
+mkdir -p internal/providers/cdktf/core/newservice
+touch internal/providers/cdktf/core/newservice/resource.go
+
+# For an additional resource in an existing service
+touch internal/providers/cdktf/core/existingservice/newresource.go
+```
+
+#### 2. Implement the Module Interface
+
+Here's a template for a new module:
+
+```go
+package servicename
+
+import (
+    "fmt"
+    
+    "github.com/aws/constructs-go/constructs/v10"
+    "github.com/cdktf/cdktf-provider-aws-go/aws/v19/awsresource"
+    
+    "harbinger/internal/models"
+    "harbinger/internal/providers/cdktf/common"
+)
+
+// ResourceModule provides functionality for AWS Service Resource
+type ResourceModule struct {
+    // Base implementation
+}
+
+// NewResource creates a new resource module
+func NewResource() *ResourceModule {
+    return &ResourceModule{}
+}
+
+// Name returns the module name (must be unique)
+func (m *ResourceModule) Name() string {
+    return "aws.service.Resource"
+}
+
+// Description returns the module description
+func (m *ResourceModule) Description() string {
+    return "Creates an AWS Service Resource with recommended settings"
+}
+
+// DefaultParameters returns golden-path default values
+func (m *ResourceModule) DefaultParameters() map[string]interface{} {
+    return map[string]interface{}{
+        "parameter1": "default_value",
+        "parameter2": true,
+        "parameter3": 30,
+    }
+}
+
+// RequiredParameters returns required parameters
+func (m *ResourceModule) RequiredParameters() []string {
+    return []string{"name"}
+}
+
+// Examples returns example annotations
+func (m *ResourceModule) Examples() []string {
+    return []string{
+        "// @infra:resource service.resource my-resource",
+        "// @infra:param name=\"my-resource-name\"",
+        "// @infra:param parameter1=\"custom_value\"",
+    }
+}
+
+// ValidateParameters validates provided parameters
+func (m *ResourceModule) ValidateParameters(params map[string]interface{}) []string {
+    var errors []string
+    
+    // Check required parameters
+    for _, required := range m.RequiredParameters() {
+        if _, ok := params[required]; !ok {
+            errors = append(errors, fmt.Sprintf("parameter '%s' is required", required))
+        }
+    }
+    
+    // Add custom validation logic
+    if param, ok := params["parameter3"].(float64); ok {
+        if param < 1 || param > 100 {
+            errors = append(errors, "parameter3 must be between 1 and 100")
+        }
+    }
+    
+    return errors
+}
+
+// GenerateCDKTF creates the AWS resource with CDKTF
+func (m *ResourceModule) GenerateCDKTF(scope constructs.Construct, id string, component models.ResourceComponent) constructs.Construct {
+    // Merge parameters with defaults
+    params := m.DefaultParameters()
+    for k, v := range component.Parameters {
+        params[k] = v
+    }
+    
+    // Extract parameters
+    resourceName, _ := params["name"].(string)
+    
+    // Create resource configuration
+    config := &awsresource.ResourceConfig{
+        Name: common.StringValue(resourceName),
+        // Add other configuration parameters
+    }
+    
+    // Set optional parameters
+    if param1, ok := params["parameter1"].(string); ok {
+        config.Parameter1 = common.StringValue(param1)
+    }
+    
+    // Add tags
+    tags := common.GetCommonTags(params)
+    config.Tags = &tags
+    
+    // Create and return the resource
+    resource := awsresource.NewResource(scope, common.StringValue(id), config)
+    return resource
+}
+```
+
+#### 3. Register the Module
+
+Add your new module to the registry in `internal/providers/cdktf/core/registry.go`:
+
+```go
+// Import the new module package
+import (
+    // ... existing imports
+    "harbinger/internal/providers/cdktf/core/servicename"
+)
+
+// Register in NewModuleRegistry function
+func NewModuleRegistry() *ModuleRegistry {
+    // ... existing code
+    
+    // Register your new module
+    r.RegisterModule(servicename.NewResource())
+    
+    // Register aliases for easier usage
+    r.RegisterAlias("service.resource", "aws.service.Resource")
+    r.RegisterAlias("service", "aws.service.Resource")  // Optional default
+    
+    return r
+}
+```
+
+#### 4. Golden-Path Defaults
+
+When defining default parameters, follow these principles:
+
+- **Security First**: Enable encryption, use private access by default
+- **Cost Optimization**: Enable features that reduce costs (e.g., long polling for SQS)
+- **Reliability**: Configure appropriate timeouts, retries, and error handling
+- **Observability**: Enable logging and monitoring where applicable
+- **Compliance**: Set retention periods and backup policies appropriately
+
+Example golden-path defaults for SQS:
+
+```go
+func (m *QueueModule) DefaultParameters() map[string]interface{} {
+    return map[string]interface{}{
+        "visibility_timeout_seconds":        30,           // Balanced timeout
+        "message_retention_seconds":         1209600,      // 14 days max retention
+        "receive_wait_time_seconds":         20,           // Enable long polling
+        "kms_master_key_id":                "alias/aws/sqs", // Encryption enabled
+        "enable_dead_letter_queue":          true,         // Error handling
+        "max_receive_count":                 3,            // Reasonable retry limit
+    }
+}
+```
+
+#### 5. Testing Your Module
+
+Create a test annotation in your code:
+
+```go
+// @infra:resource service.resource test-resource
+// @infra:param name="test-resource-name"
+func testFunction() {
+    // Your test implementation
+}
+```
+
+Generate and validate the infrastructure:
+
+```bash
+harbinger generate --project . --provider terraform --output ./test-infra
+cd test-infra
+terraform plan
+```
+
+### Multiple Resources in One Service
+
+If you're adding a second resource to an existing service (like we did with SQS standard queues), you need to:
+
+1. Create the new resource file with a unique constructor name (e.g., `NewQueue()` vs `New()`)
+2. Register both modules in the registry
+3. Ensure each module has a unique `Name()` return value
+4. Add appropriate aliases for both resources
+
+Example for SQS with both FIFO and standard queues:
+
+```go
+// In registry.go
+import (
+    "harbinger/internal/providers/cdktf/core/sqs"
+    sqsfifo "harbinger/internal/providers/cdktf/core/sqs-fifo"
+)
+
+r.RegisterModule(sqs.New())        // Standard queue (aws.sqs.Queue)
+r.RegisterModule(sqsfifo.New())    // FIFO queue (aws.sqs.Fifo)
+
+// Aliases
+r.RegisterAlias("sqs.fifo", "aws.sqs.Fifo")
+r.RegisterAlias("sqs.queue", "aws.sqs.Queue") 
+r.RegisterAlias("sqs", "aws.sqs.Queue")  // Default to standard queue
+```
+
+### Best Practices
+
+1. **Naming Convention**: Use `aws.service.Resource` format for module names
+2. **Constructor Naming**: Use `New()` for the primary resource, `NewSpecificType()` for additional resources
+3. **Parameter Validation**: Always validate parameter ranges and required fields
+4. **Error Messages**: Provide clear, actionable error messages
+5. **Documentation**: Include comprehensive examples in the `Examples()` method
+6. **Tags**: Always add the `ManagedBy: harbinger` tag and support custom tags
+7. **Dependencies**: Handle resource dependencies properly in CDKTF generation
+
+### Available Helper Functions
+
+The `common` package provides useful utilities:
+
+- `common.StringValue(s)`: Convert Go string to JSII string pointer
+- `common.BoolValue(b)`: Convert Go bool to JSII bool pointer  
+- `common.NumberValue(n)`: Convert Go number to JSII number pointer
+- `common.GetCommonTags(tags)`: Get common tags including `ManagedBy`
+- `common.NormalizeResourceName(name)`: Convert names to valid identifiers
 
 ## Contributing
 
