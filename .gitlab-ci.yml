@@ -16,7 +16,7 @@ default:
     - apt
 
 include:
-  - component: docebo/application-platform-team/platform/gitlab-ci-components/renovate
+  - component: $CI_SERVER_FQDN/docebo/application-platform-team/platform/gitlab-ci-components/renovate@1.9.1
     inputs:
       stage: renovate
       renovate_image: ghcr.io/renovatebot/renovate:41
