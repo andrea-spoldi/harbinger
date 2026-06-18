@@ -1,5 +1,5 @@
 version: "1.0"
 description: Default Harbinger module configuration
-provider: cdktf
+provider: terraform
 modules:
  

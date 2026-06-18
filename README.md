@@ -191,7 +191,7 @@ Harbinger's modular architecture makes it easy to add support for new AWS servic
 
 ### Module Structure
 
-Each module must implement the `Module` interface defined in `internal/providers/cdktf/common/utils.go`:
+Each module must implement the `Module` interface defined in `internal/providers/terraform/common/utils.go`:
 
 ```go
 type Module interface {
@@ -200,7 +200,7 @@ type Module interface {
     DefaultParameters() map[string]interface{}
     RequiredParameters() []string
     ValidateParameters(params map[string]interface{}) []string
-    GenerateCDKTF(scope constructs.Construct, id string, component models.ResourceComponent) constructs.Construct
+    GenerateTerraform(component models.ResourceComponent, indent int) (string, error)
     Examples() []string
 }
 ```
@@ -209,15 +209,15 @@ type Module interface {
 
 #### 1. Create the Module File
 
-Create a new Go file in the appropriate service directory under `internal/providers/cdktf/core/`:
+Create a new Go file in the appropriate service directory under `internal/providers/terraform/core/`:
 
 ```bash
 # For a new service
-mkdir -p internal/providers/cdktf/core/newservice
-touch internal/providers/cdktf/core/newservice/resource.go
+mkdir -p internal/providers/terraform/core/newservice
+touch internal/providers/terraform/core/newservice/resource.go
 
 # For an additional resource in an existing service
-touch internal/providers/cdktf/core/existingservice/newresource.go
+touch internal/providers/terraform/core/existingservice/newresource.go
 ```
 
 #### 2. Implement the Module Interface
@@ -229,12 +229,10 @@ package servicename
 
 import (
     "fmt"
-    
-    "github.com/aws/constructs-go/constructs/v10"
-    "github.com/cdktf/cdktf-provider-aws-go/aws/v19/awsresource"
-    
+    "strings"
+
     "harbinger/internal/models"
-    "harbinger/internal/providers/cdktf/common"
+    "harbinger/internal/providers/terraform/common"
 )
 
 // ResourceModule provides functionality for AWS Service Resource
@@ -301,47 +299,47 @@ func (m *ResourceModule) ValidateParameters(params map[string]interface{}) []str
     return errors
 }
 
-// GenerateCDKTF creates the AWS resource with CDKTF
-func (m *ResourceModule) GenerateCDKTF(scope constructs.Construct, id string, component models.ResourceComponent) constructs.Construct {
+// GenerateTerraform generates Terraform code for this module
+func (m *ResourceModule) GenerateTerraform(component models.ResourceComponent, indent int) (string, error) {
+    var sb strings.Builder
+
     // Merge parameters with defaults
     params := m.DefaultParameters()
     for k, v := range component.Parameters {
         params[k] = v
     }
-    
+
     // Extract parameters
     resourceName, _ := params["name"].(string)
-    
-    // Create resource configuration
-    config := &awsresource.ResourceConfig{
-        Name: common.StringValue(resourceName),
-        // Add other configuration parameters
-    }
-    
+
+    indentStr := strings.Repeat(" ", indent)
+    sb.WriteString(fmt.Sprintf("%smodule \"%s\" {\n", indentStr, common.NormalizeResourceName(component.Name)))
+    sb.WriteString(fmt.Sprintf("%s  source  = \"terraform-aws-modules/service-resource/aws\"\n", indentStr))
+    sb.WriteString(fmt.Sprintf("%s  version = \"x.y.z\"\n\n", indentStr))
+    sb.WriteString(fmt.Sprintf("%s  name = \"%s\"\n", indentStr, resourceName))
+
     // Set optional parameters
     if param1, ok := params["parameter1"].(string); ok {
-        config.Parameter1 = common.StringValue(param1)
+        sb.WriteString(fmt.Sprintf("%s  parameter1 = \"%s\"\n", indentStr, param1))
     }
-    
+
     // Add tags
-    tags := common.GetCommonTags(params)
-    config.Tags = &tags
-    
-    // Create and return the resource
-    resource := awsresource.NewResource(scope, common.StringValue(id), config)
-    return resource
+    sb.WriteString(fmt.Sprintf("%s  tags = local.common_tags\n", indentStr))
+    sb.WriteString(fmt.Sprintf("%s}\n", indentStr))
+
+    return sb.String(), nil
 }
 ```
 
 #### 3. Register the Module
 
-Add your new module to the registry in `internal/providers/cdktf/core/registry.go`:
+Add your new module to the registry in `internal/providers/terraform/core/registry.go`:
 
 ```go
 // Import the new module package
 import (
     // ... existing imports
-    "harbinger/internal/providers/cdktf/core/servicename"
+    "harbinger/internal/providers/terraform/core/servicename"
 )
 
 // Register in NewModuleRegistry function
@@ -418,8 +416,8 @@ Example for SQS with both FIFO and standard queues:
 ```go
 // In registry.go
 import (
-    "harbinger/internal/providers/cdktf/core/sqs"
-    sqsfifo "harbinger/internal/providers/cdktf/core/sqs-fifo"
+    "harbinger/internal/providers/terraform/core/sqs"
+    sqsfifo "harbinger/internal/providers/terraform/core/sqs-fifo"
 )
 
 r.RegisterModule(sqs.New())        // Standard queue (aws.sqs.Queue)
@@ -439,16 +437,12 @@ r.RegisterAlias("sqs", "aws.sqs.Queue")  // Default to standard queue
 4. **Error Messages**: Provide clear, actionable error messages
 5. **Documentation**: Include comprehensive examples in the `Examples()` method
 6. **Tags**: Always add the `ManagedBy: harbinger` tag and support custom tags
-7. **Dependencies**: Handle resource dependencies properly in CDKTF generation
+7. **Dependencies**: Handle resource dependencies properly in Terraform generation
 
 ### Available Helper Functions
 
 The `common` package provides useful utilities:
 
-- `common.StringValue(s)`: Convert Go string to JSII string pointer
-- `common.BoolValue(b)`: Convert Go bool to JSII bool pointer  
-- `common.NumberValue(n)`: Convert Go number to JSII number pointer
-- `common.GetCommonTags(tags)`: Get common tags including `ManagedBy`
 - `common.NormalizeResourceName(name)`: Convert names to valid identifiers
 
 ## Contributing
