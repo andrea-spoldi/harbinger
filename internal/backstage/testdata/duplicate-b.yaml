@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: shared-name
+  annotations:
+    harbinger.io/module: company/sqs-queue
+spec:
+  type: sqs-queue
+  owner: team-b

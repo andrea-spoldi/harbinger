@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: shared-name
+  annotations:
+    harbinger.io/module: company/dynamodb-table
+spec:
+  type: dynamodb-table
+  owner: team-a

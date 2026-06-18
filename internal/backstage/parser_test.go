@@ -242,3 +242,30 @@ func TestParseProject_SkipsNonResourceKinds(t *testing.T) {
 		t.Errorf("got component %s, want orders-queue", result.Components[0].Name)
 	}
 }
+
+func TestParseProject_DuplicateNameAcrossFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	fixtureA, err := os.ReadFile("testdata/duplicate-a.yaml")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+	fixtureB, err := os.ReadFile("testdata/duplicate-b.yaml")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+
+	writeFile(t, filepath.Join(tmpDir, "service-a", "catalog-info.yaml"), string(fixtureA))
+	writeFile(t, filepath.Join(tmpDir, "service-b", "catalog-info.yaml"), string(fixtureB))
+
+	_, err = ParseProject(tmpDir, false)
+	if err == nil {
+		t.Fatal("expected an error for duplicate resource names, got nil")
+	}
+	if !strings.Contains(err.Error(), "duplicate Backstage resource name") {
+		t.Errorf("got error %q, want it to mention duplicate Backstage resource name", err.Error())
+	}
+	if !strings.Contains(err.Error(), "shared-name") {
+		t.Errorf("got error %q, want it to mention the duplicated name shared-name", err.Error())
+	}
+}
