@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"harbinger/internal/config"
+	"harbinger/internal/models"
 )
 
 // FindCatalogFiles recursively finds all files named catalog-info.yaml under
@@ -58,4 +61,65 @@ func decodeManifests(data []byte) ([]BackstageManifest, error) {
 	}
 
 	return docs, nil
+}
+
+const (
+	annotationProvider = "harbinger.io/provider"
+	annotationModule   = "harbinger.io/module"
+	annotationVersion  = "harbinger.io/version"
+	annotationPrefix   = "harbinger.io/"
+	supportedProvider  = "terraform"
+)
+
+// buildComponent maps a single kind: Resource Backstage manifest document
+// into a ResourceComponent and the ModuleConfig describing its literal
+// Terraform module source. sourceFile is used only for error messages.
+func buildComponent(doc BackstageManifest, sourceFile string) (models.ResourceComponent, config.ModuleConfig, error) {
+	name := strings.TrimSpace(doc.Metadata.Name)
+	if name == "" {
+		return models.ResourceComponent{}, config.ModuleConfig{}, fmt.Errorf("%s: metadata.name is required for a Resource manifest", sourceFile)
+	}
+
+	annotations := doc.Metadata.Annotations
+
+	if provider, ok := annotations[annotationProvider]; ok && provider != supportedProvider {
+		return models.ResourceComponent{}, config.ModuleConfig{}, fmt.Errorf(
+			"%s: resource %q has unsupported %s %q (only %q is supported)",
+			sourceFile, name, annotationProvider, provider, supportedProvider)
+	}
+
+	module := strings.TrimSpace(annotations[annotationModule])
+	if module == "" {
+		return models.ResourceComponent{}, config.ModuleConfig{}, fmt.Errorf(
+			"%s: resource %q is missing the required %s annotation", sourceFile, name, annotationModule)
+	}
+
+	moduleConfig := config.ModuleConfig{Source: module}
+	if version, ok := annotations[annotationVersion]; ok {
+		moduleConfig.Version = version
+	}
+
+	params := make(map[string]interface{})
+	for key, value := range annotations {
+		if key == annotationProvider || key == annotationModule || key == annotationVersion {
+			continue
+		}
+		if !strings.HasPrefix(key, annotationPrefix) {
+			continue
+		}
+		params[strings.TrimPrefix(key, annotationPrefix)] = value
+	}
+
+	if doc.Spec.Owner != "" {
+		params["owner"] = doc.Spec.Owner
+	}
+
+	component := models.ResourceComponent{
+		Type:       "backstage." + name,
+		Name:       name,
+		Parameters: params,
+		SourceFile: sourceFile,
+	}
+
+	return component, moduleConfig, nil
 }

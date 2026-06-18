@@ -87,3 +87,50 @@ spec:
 		t.Errorf("doc 1: got module annotation %q, want company/sqs-queue", docs[1].Metadata.Annotations["harbinger.io/module"])
 	}
 }
+
+func TestBuildComponent_HappyPath(t *testing.T) {
+	doc := BackstageManifest{
+		APIVersion: "backstage.io/v1alpha1",
+		Kind:       "Resource",
+		Metadata: Metadata{
+			Name: "orders-table",
+			Annotations: map[string]string{
+				"harbinger.io/provider": "terraform",
+				"harbinger.io/module":   "company/dynamodb-table",
+				"harbinger.io/profile":  "small",
+			},
+		},
+		Spec: Spec{
+			Type:  "dynamodb-table",
+			Owner: "team-payments",
+		},
+	}
+
+	component, moduleConfig, err := buildComponent(doc, "catalog-info.yaml")
+	if err != nil {
+		t.Fatalf("buildComponent returned error: %v", err)
+	}
+
+	if component.Type != "backstage.orders-table" {
+		t.Errorf("got Type %q, want backstage.orders-table", component.Type)
+	}
+	if component.Name != "orders-table" {
+		t.Errorf("got Name %q, want orders-table", component.Name)
+	}
+	if component.Parameters["profile"] != "small" {
+		t.Errorf("got Parameters[profile] %v, want small", component.Parameters["profile"])
+	}
+	if component.Parameters["owner"] != "team-payments" {
+		t.Errorf("got Parameters[owner] %v, want team-payments", component.Parameters["owner"])
+	}
+	if _, hasProvider := component.Parameters["provider"]; hasProvider {
+		t.Errorf("Parameters should not contain a provider key, got %v", component.Parameters)
+	}
+	if _, hasModule := component.Parameters["module"]; hasModule {
+		t.Errorf("Parameters should not contain a module key, got %v", component.Parameters)
+	}
+
+	if moduleConfig.Source != "company/dynamodb-table" {
+		t.Errorf("got ModuleConfig.Source %q, want company/dynamodb-table", moduleConfig.Source)
+	}
+}
