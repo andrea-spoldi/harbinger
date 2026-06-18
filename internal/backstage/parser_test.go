@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -132,5 +133,58 @@ func TestBuildComponent_HappyPath(t *testing.T) {
 
 	if moduleConfig.Source != "company/dynamodb-table" {
 		t.Errorf("got ModuleConfig.Source %q, want company/dynamodb-table", moduleConfig.Source)
+	}
+}
+
+func TestBuildComponent_Errors(t *testing.T) {
+	tests := []struct {
+		name    string
+		doc     BackstageManifest
+		wantErr string
+	}{
+		{
+			name: "missing metadata.name",
+			doc: BackstageManifest{
+				Kind: "Resource",
+				Metadata: Metadata{
+					Annotations: map[string]string{"harbinger.io/module": "company/dynamodb-table"},
+				},
+			},
+			wantErr: "metadata.name is required",
+		},
+		{
+			name: "missing harbinger.io/module",
+			doc: BackstageManifest{
+				Kind:     "Resource",
+				Metadata: Metadata{Name: "broken-resource", Annotations: map[string]string{"harbinger.io/provider": "terraform"}},
+			},
+			wantErr: "missing the required harbinger.io/module annotation",
+		},
+		{
+			name: "unsupported provider",
+			doc: BackstageManifest{
+				Kind: "Resource",
+				Metadata: Metadata{
+					Name: "cdktf-resource",
+					Annotations: map[string]string{
+						"harbinger.io/provider": "cdktf",
+						"harbinger.io/module":   "company/dynamodb-table",
+					},
+				},
+			},
+			wantErr: "unsupported harbinger.io/provider",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := buildComponent(tc.doc, "catalog-info.yaml")
+			if err == nil {
+				t.Fatalf("expected an error containing %q, got nil", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("got error %q, want it to contain %q", err.Error(), tc.wantErr)
+			}
+		})
 	}
 }
