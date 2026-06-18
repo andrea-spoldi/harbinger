@@ -47,3 +47,43 @@ func TestFindCatalogFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeManifests(t *testing.T) {
+	data := []byte(`
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: orders-service
+spec:
+  type: service
+  owner: team-payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: orders-queue
+  annotations:
+    harbinger.io/module: company/sqs-queue
+spec:
+  type: sqs-queue
+  owner: team-payments
+`)
+
+	docs, err := decodeManifests(data)
+	if err != nil {
+		t.Fatalf("decodeManifests returned error: %v", err)
+	}
+
+	if len(docs) != 2 {
+		t.Fatalf("got %d documents, want 2", len(docs))
+	}
+	if docs[0].Kind != "Component" || docs[0].Metadata.Name != "orders-service" {
+		t.Errorf("doc 0: got kind=%s name=%s, want kind=Component name=orders-service", docs[0].Kind, docs[0].Metadata.Name)
+	}
+	if docs[1].Kind != "Resource" || docs[1].Metadata.Name != "orders-queue" {
+		t.Errorf("doc 1: got kind=%s name=%s, want kind=Resource name=orders-queue", docs[1].Kind, docs[1].Metadata.Name)
+	}
+	if docs[1].Metadata.Annotations["harbinger.io/module"] != "company/sqs-queue" {
+		t.Errorf("doc 1: got module annotation %q, want company/sqs-queue", docs[1].Metadata.Annotations["harbinger.io/module"])
+	}
+}

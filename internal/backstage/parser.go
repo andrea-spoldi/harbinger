@@ -1,10 +1,14 @@
 package backstage
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // FindCatalogFiles recursively finds all files named catalog-info.yaml under
@@ -33,4 +37,25 @@ func FindCatalogFiles(rootDir string) ([]string, error) {
 	}
 
 	return files, nil
+}
+
+// decodeManifests decodes one or more YAML documents from data into
+// BackstageManifest values. Backstage catalog files may contain multiple
+// ----separated documents.
+func decodeManifests(data []byte) ([]BackstageManifest, error) {
+	var docs []BackstageManifest
+
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var doc BackstageManifest
+		if err := decoder.Decode(&doc); err != nil {
+			if err == io.EOF {
+				break
+			}
+			return nil, err
+		}
+		docs = append(docs, doc)
+	}
+
+	return docs, nil
 }
