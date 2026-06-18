@@ -44,7 +44,7 @@ func FindCatalogFiles(rootDir string) ([]string, error) {
 
 // decodeManifests decodes one or more YAML documents from data into
 // BackstageManifest values. Backstage catalog files may contain multiple
-// ----separated documents.
+// ---separated documents.
 func decodeManifests(data []byte) ([]BackstageManifest, error) {
 	var docs []BackstageManifest
 
