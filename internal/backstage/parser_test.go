@@ -188,3 +188,35 @@ func TestBuildComponent_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestParseProject_HappyPath(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	fixture, err := os.ReadFile("testdata/valid-resource.yaml")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+	writeFile(t, filepath.Join(tmpDir, "catalog-info.yaml"), string(fixture))
+
+	result, err := ParseProject(tmpDir, false)
+	if err != nil {
+		t.Fatalf("ParseProject returned error: %v", err)
+	}
+
+	if len(result.Components) != 1 {
+		t.Fatalf("got %d components, want 1", len(result.Components))
+	}
+
+	component := result.Components[0]
+	if component.Name != "orders-table" || component.Type != "backstage.orders-table" {
+		t.Errorf("got component Name=%s Type=%s, want Name=orders-table Type=backstage.orders-table", component.Name, component.Type)
+	}
+
+	moduleConfig, ok := result.ModuleConfigs[component.Type]
+	if !ok {
+		t.Fatalf("no ModuleConfig found for type %s", component.Type)
+	}
+	if moduleConfig.Source != "company/dynamodb-table" {
+		t.Errorf("got ModuleConfig.Source %q, want company/dynamodb-table", moduleConfig.Source)
+	}
+}

@@ -123,3 +123,66 @@ func buildComponent(doc BackstageManifest, sourceFile string) (models.ResourceCo
 
 	return component, moduleConfig, nil
 }
+
+// ParseResult holds everything ParseProject extracted from a project's
+// Backstage catalog-info.yaml files.
+type ParseResult struct {
+	Components    []models.ResourceComponent
+	ModuleConfigs map[string]config.ModuleConfig
+}
+
+// ParseProject finds and parses every catalog-info.yaml file under
+// projectDir, returning a ResourceComponent and a ModuleConfig (keyed by
+// Component.Type) for every kind: Resource document found.
+func ParseProject(projectDir string, verbose bool) (*ParseResult, error) {
+	files, err := FindCatalogFiles(projectDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find Backstage catalog files: %w", err)
+	}
+
+	if verbose {
+		fmt.Printf("Debug: Found %d catalog-info.yaml files\n", len(files))
+	}
+
+	result := &ParseResult{ModuleConfigs: make(map[string]config.ModuleConfig)}
+	seenNames := make(map[string]string)
+
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read %s: %w", file, err)
+		}
+
+		docs, err := decodeManifests(data)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse YAML in %s: %w", file, err)
+		}
+
+		for _, doc := range docs {
+			if doc.Kind != "Resource" {
+				continue
+			}
+
+			component, moduleConfig, err := buildComponent(doc, file)
+			if err != nil {
+				return nil, err
+			}
+
+			if existingFile, ok := seenNames[component.Name]; ok {
+				return nil, fmt.Errorf(
+					"duplicate Backstage resource name %q found in both %s and %s",
+					component.Name, existingFile, file)
+			}
+			seenNames[component.Name] = file
+
+			result.Components = append(result.Components, component)
+			result.ModuleConfigs[component.Type] = moduleConfig
+
+			if verbose {
+				fmt.Printf("Debug: Parsed Backstage resource %s from %s (module=%s)\n", component.Name, file, moduleConfig.Source)
+			}
+		}
+	}
+
+	return result, nil
+}

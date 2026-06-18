@@ -1,0 +1,11 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: orders-table
+  annotations:
+    harbinger.io/provider: terraform
+    harbinger.io/module: company/dynamodb-table
+    harbinger.io/profile: small
+spec:
+  type: dynamodb-table
+  owner: team-payments
