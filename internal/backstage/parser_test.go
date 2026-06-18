@@ -220,3 +220,25 @@ func TestParseProject_HappyPath(t *testing.T) {
 		t.Errorf("got ModuleConfig.Source %q, want company/dynamodb-table", moduleConfig.Source)
 	}
 }
+
+func TestParseProject_SkipsNonResourceKinds(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	fixture, err := os.ReadFile("testdata/multi-doc.yaml")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+	writeFile(t, filepath.Join(tmpDir, "catalog-info.yaml"), string(fixture))
+
+	result, err := ParseProject(tmpDir, false)
+	if err != nil {
+		t.Fatalf("ParseProject returned error: %v", err)
+	}
+
+	if len(result.Components) != 1 {
+		t.Fatalf("got %d components, want 1 (the Component doc should be skipped)", len(result.Components))
+	}
+	if result.Components[0].Name != "orders-queue" {
+		t.Errorf("got component %s, want orders-queue", result.Components[0].Name)
+	}
+}
