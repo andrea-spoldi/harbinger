@@ -40,3 +40,6 @@ go.work
 # Testing
 coverage.txt
 coverage.html
+
+# Git worktrees
+.worktrees/
