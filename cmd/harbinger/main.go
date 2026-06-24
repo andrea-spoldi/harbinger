@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"harbinger/internal/annotation/parser"
+	"harbinger/internal/backstage"
 	"harbinger/internal/config"
 	"harbinger/internal/models"
 	"harbinger/internal/providers"
@@ -63,6 +64,7 @@ then translates those signals into concrete infrastructure configurations.`,
 	generateCmd.Flags().StringP("environment", "e", "development", "Environment (development, staging, production)")
 	generateCmd.Flags().BoolP("verbose", "v", false, "Enable verbose output")
 	generateCmd.Flags().StringP("module-config", "m", "", "Path to custom module configuration file (defaults to <project>/.harbinger/modules.yaml)")
+	generateCmd.Flags().StringP("source", "s", "annotations", "Component source (annotations, backstage)")
 
 	// List providers command
 	var listProvidersCmd = &cobra.Command{
@@ -123,6 +125,28 @@ then translates those signals into concrete infrastructure configurations.`,
 	}
 }
 
+// loadComponents produces the components to generate infrastructure for,
+// dispatching on source. For "backstage" it also merges the parsed module
+// configs into moduleManifest so the terraform provider can resolve them by
+// component type, the same way it resolves annotation-sourced components.
+func loadComponents(source, projectPath string, languages []string, aliases map[string]string, verbose bool, moduleManifest *config.ModuleManifest) ([]models.ResourceComponent, error) {
+	switch source {
+	case "annotations":
+		return parser.ParseProject(projectPath, languages, aliases, verbose)
+	case "backstage":
+		result, err := backstage.ParseProject(projectPath, verbose)
+		if err != nil {
+			return nil, err
+		}
+		for resourceType, moduleConfig := range result.ModuleConfigs {
+			moduleManifest.Modules[resourceType] = moduleConfig
+		}
+		return result.Components, nil
+	default:
+		return nil, fmt.Errorf("unsupported source %q (must be one of: annotations, backstage)", source)
+	}
+}
+
 // runGenerate handles the generate command
 func runGenerate(cmd *cobra.Command, args []string) {
 	// Get flags with proper error handling
@@ -172,6 +196,12 @@ func runGenerate(cmd *cobra.Command, args []string) {
 	moduleConfigPath, err := cmd.Flags().GetString("module-config")
 	if err != nil {
 		fmt.Printf("Error retrieving module-config flag: %v\n", err)
+		os.Exit(1)
+	}
+
+	source, err := cmd.Flags().GetString("source")
+	if err != nil {
+		fmt.Printf("Error retrieving source flag: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -232,8 +262,8 @@ func runGenerate(cmd *cobra.Command, args []string) {
 	aliases := moduleManifest.Aliases
 
 	// Parse the project, passing aliases for resolution
-	fmt.Printf("Parsing %s for infrastructure annotations...\n", projectPath)
-	components, err := parser.ParseProject(projectPath, languages, aliases, verbose)
+	fmt.Printf("Parsing %s using source %q...\n", projectPath, source)
+	components, err := loadComponents(source, projectPath, languages, aliases, verbose, moduleManifest)
 	if err != nil {
 		fmt.Printf("Error parsing project: %v\n", err)
 		os.Exit(1)
