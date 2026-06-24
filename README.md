@@ -17,6 +17,7 @@
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Annotation Syntax](#annotation-syntax)
+- [Backstage Catalog Source](#backstage-catalog-source)
 - [Supported Providers](#supported-providers)
 - [Examples](#examples)
 - [Documentation](#documentation)
@@ -140,6 +141,61 @@ Example:
 // @infra:tag environment="production"
 // @infra:tag owner="data-team"
 ```
+
+## Backstage Catalog Source
+
+In addition to parsing code annotations, Harbinger can read infrastructure
+requirements straight from [Backstage](https://backstage.io) software
+catalogs. This is useful if your service ownership and infrastructure intent
+already live in `catalog-info.yaml` files rather than in code comments.
+
+### Catalog File Format
+
+Harbinger looks for files named `catalog-info.yaml` anywhere under the
+project path (skipping hidden directories like `.git`) and reads any
+`kind: Resource` document it finds:
+
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: orders-table
+  annotations:
+    harbinger.io/provider: terraform
+    harbinger.io/module: company/dynamodb-table
+    harbinger.io/version: "1.4.0"
+    harbinger.io/billing_mode: PAY_PER_REQUEST
+spec:
+  type: dynamodb-table
+  owner: team-payments
+```
+
+### Annotation Mapping
+
+| Backstage field | Maps to |
+|---|---|
+| `metadata.name` | Component name; the generated component type is `backstage.<name>` |
+| `harbinger.io/provider` | The Harbinger provider to generate with. Only `terraform` is currently supported. |
+| `harbinger.io/module` | **Required.** The Terraform module source for this resource. |
+| `harbinger.io/version` | The Terraform module version. |
+| `harbinger.io/*` (any other key) | Passed through as a component parameter, e.g. `harbinger.io/billing_mode` becomes the `billing_mode` parameter. |
+| `spec.owner` | Passed through as the `owner` parameter. |
+
+A resource name must be unique across all catalog files in a project;
+Harbinger fails the run if it finds a duplicate.
+
+### Usage
+
+Point `generate` at a project containing `catalog-info.yaml` files and pass
+`--source backstage`:
+
+```bash
+harbinger generate --project ./my-service --source backstage --output ./infrastructure
+```
+
+The components it produces flow through the same provider generation path as
+annotation-sourced components, so all of the [provider configuration](#supported-providers)
+and module resolution behaves identically regardless of source.
 
 ## Supported Providers
 
